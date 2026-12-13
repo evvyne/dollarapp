@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>$</title>
+<meta name="theme-color" content="#A87B7F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="$">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+:root{--rose:#A87B7F;--rose-d:#94696d;--rose-l:#f3e9ea;--rose-t:#7d575b;--on:#fff;--on2:#f6e8e9;--bg:#faf8f7;--card:#fff;--ink:#1f1b1b;--sub:#6f6a69;--mut:#9f9897;--line:rgba(0,0,0,.08);--line2:rgba(0,0,0,.18);--font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#141213;--card:#1e1b1c;--ink:#f1ecea;--sub:#b0a8a6;--mut:#7f7876;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.2);--rose-l:#3a2c2e;--rose-t:#e6c8cb}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font)}
+body{overflow-x:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,textarea,select{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:0;outline:0;width:100%}
+input::placeholder,textarea::placeholder{color:var(--mut)}
+:focus-visible{outline:2px solid var(--rose);outline-offset:2px;border-radius:6px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.wrap{max-width:480px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 18px calc(110px + env(safe-area-inset-bottom))}
+.top{display:flex;justify-content:space-between;align-items:center;min-height:44px;position:relative}
+.ib{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:21px;color:var(--sub);border-radius:50%}
+.ttl{font-size:17px;display:flex;align-items:center;gap:4px;min-height:44px;padding-right:8px}
+.lb{font-size:12px;color:var(--mut)}
+.sub{font-size:13px;color:var(--sub)}
+.hero{background:var(--rose);color:var(--on);border-radius:22px;padding:18px 18px 14px;margin-top:8px}
+.hero .l{font-size:12px;color:var(--on2)}
+.big{font-size:36px;font-weight:400;line-height:1.15;letter-spacing:-.01em}
+.hr{height:1px;background:rgba(255,255,255,.28);margin:12px 0 6px}
+.wr{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;font-size:14px;color:var(--on2)}
+.wr b{font-weight:400;color:var(--on)}
+.wr small{display:block;font-size:11px;color:var(--on2);opacity:.85;text-align:right}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:7px;flex:none;vertical-align:1px}
+.eye{color:var(--on2);width:40px;height:40px;margin:-10px -10px -10px 0;font-size:19px;display:inline-flex;align-items:center;justify-content:center}
+.bar{height:4px;background:rgba(255,255,255,.3);border-radius:2px;margin:12px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;background:#fff;border-radius:2px}
+.line{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--sub);padding:10px 2px 0}
+.link{color:var(--rose);font-size:13px;display:inline-flex;align-items:center;gap:2px;min-height:32px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line2);border-radius:999px;padding:3px;font-size:13px;text-align:center;margin:14px 0 4px}
+.seg button{padding:7px 4px;border-radius:999px;color:var(--sub);min-height:34px}
+.seg .on{background:var(--rose);color:var(--on)}
+.dh{display:flex;justify-content:space-between;font-size:12px;color:var(--sub);padding:16px 2px 6px;border-bottom:1px solid var(--line2)}
+.row{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid var(--line);width:100%;text-align:left}
+.row:last-child{border-bottom:0}
+.ic{width:34px;height:34px;border-radius:50%;background:var(--rose-l);color:var(--rose-t);display:flex;align-items:center;justify-content:center;flex:none;font-size:17px;font-weight:500}
+.ic.letter{font-size:14px}
+.ic.muted{background:transparent;border:1px solid var(--line2);color:var(--sub)}
+.rt{flex:1;min-width:0}
+.rt .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt .s{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.amt{text-align:right}
+.amt.in{color:var(--rose)}
+.amt.mu{color:var(--mut)}
+.fab{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);width:58px;height:58px;border-radius:50%;background:var(--rose);color:var(--on);font-size:26px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(120,80,84,.35);z-index:5}
+.menu{position:absolute;top:46px;left:0;width:64%;background:var(--card);border:1px solid var(--line2);border-radius:16px;padding:4px 0;z-index:8;box-shadow:0 10px 30px rgba(0,0,0,.08)}
+.menu button{display:flex;justify-content:space-between;align-items:center;width:100%;padding:11px 16px;font-size:15px;min-height:44px}
+.menu .m{color:var(--sub)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:3px 0}
+.empty{text-align:center;padding:50px 10px;color:var(--sub)}
+.btn{display:block;width:100%;background:var(--rose);color:var(--on);border-radius:15px;padding:15px;font-size:15px;text-align:center;min-height:50px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line2)}
+.btn.danger{background:transparent;color:#b4505a;border:1px solid var(--line2)}
+.btn+.btn{margin-top:10px}
+.chips{display:flex;gap:7px;flex-wrap:wrap}
+.chip{font-size:13px;padding:7px 13px;border-radius:999px;border:1px solid var(--line2);color:var(--sub);display:inline-flex;align-items:center;gap:6px;min-height:36px}
+.chip.on{background:var(--rose);border-color:var(--rose);color:var(--on)}
+.chip.soft{background:var(--rose-l);color:var(--rose-t);border-color:transparent}
+.chip .dot{margin:0}
+.fl{font-size:12px;color:var(--mut);margin:18px 0 8px}
+.fld{border-bottom:1px solid var(--line2);padding:10px 0}
+.box{border:1px solid var(--line2);border-radius:14px;padding:10px 12px}
+textarea{resize:none;min-height:64px;line-height:1.5}
+.amtin{display:flex;align-items:baseline;justify-content:center;gap:4px;margin:10px 0 2px}
+.amtin span{font-size:30px;font-weight:400;color:var(--sub)}
+.amtin input{font-size:46px;font-weight:400;text-align:left;max-width:75%;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.hint{text-align:center;font-size:13px;color:var(--mut);min-height:20px}
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:20;overflow-y:auto;-webkit-overflow-scrolling:touch;transform:translateY(102%);transition:transform .25s ease;visibility:hidden}
+.sheet.open{transform:none;visibility:visible}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}
+.th{width:64px;height:64px;border-radius:12px;object-fit:cover;background:var(--rose-l);display:block}
+.add{width:64px;height:64px;border-radius:12px;border:1px dashed var(--line2);display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:22px}
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.grid button{aspect-ratio:1;border-radius:50%;background:var(--rose-l);color:var(--rose-t);font-size:19px;display:flex;align-items:center;justify-content:center}
+.grid .on{outline:2px solid var(--rose)}
+.sw{display:flex;justify-content:space-between;align-items:center;padding:10px 0;font-size:14px;min-height:44px;width:100%}
+.tg{width:44px;height:26px;border-radius:13px;background:var(--line2);position:relative;flex:none;transition:background .2s}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s}
+.tg.on{background:var(--rose)}.tg.on::after{left:21px}
+.totbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));width:min(444px,calc(100% - 36px));background:var(--rose);color:var(--on);border-radius:16px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:5}
+.totbar .l{font-size:12px;color:var(--on2)}
+.totbar .v{font-size:21px;font-weight:400;text-align:right}
+.srch{display:flex;align-items:center;gap:8px;border:1px solid var(--line2);border-radius:999px;padding:0 6px 0 14px;flex:1;min-height:44px}
+.srch input{padding:8px 0}
+.opt{border:1px solid var(--line2);border-radius:14px;padding:12px 14px;text-align:left;width:100%;display:block}
+.opt.on{border:1.5px solid var(--rose)}
+.opt+.opt{margin-top:8px}
+.wcard{border:1px solid var(--line2);border-radius:16px;padding:6px 14px;margin-bottom:10px}
+.wcard .fld:last-child{border-bottom:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cols{display:flex;gap:8px}
+.cols>*{flex:1}
+select{appearance:none;-webkit-appearance:none}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.tile{background:var(--rose-l);border-radius:14px;padding:12px;color:var(--rose-t)}
+.tile .lb{color:var(--rose-t);opacity:.75}
+.cbar{display:flex;height:8px;border-radius:4px;overflow:hidden;gap:2px;margin:6px 0 4px}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;z-index:40;max-width:86%;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px}
+.viewer img{max-width:100%;max-height:78vh;border-radius:10px}
+.viewer .vb{display:flex;gap:12px;margin-top:16px}
+.viewer button{color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:12px;padding:10px 18px;min-height:44px}
+.logo{width:76px;height:76px;border-radius:20px;background:var(--rose);color:#fff;display:flex;align-items:center;justify-content:center;font-size:40px;margin:0 auto}
+.syncdot{width:7px;height:7px;border-radius:50%;background:var(--mut);display:inline-block;margin-right:4px}
+.sec{font-size:12px;color:var(--mut);margin:22px 0 2px}
+.err{color:#b4505a;font-size:13px;margin-top:8px;min-height:18px}
+.spacer{height:18px}
+</style>
+</head>
+<body>
+<div id="app"><div class="wrap"><div class="empty">载入中…</div></div></div>
+<div id="sheet" class="sheet" aria-hidden="true"></div>
+<div id="toast" class="toast" role="status"></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+{
+const CFG = window.APP_CONFIG || {};
+const REMOTE = !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase);
+const LSK = 'dollar.v1';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c==='x'?r:(r&3|8)).toString(16); }));
+const r2 = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+const pnum = v => { const n = parseFloat(String(v ?? '').replace(/[,\s]/g, '')); return isFinite(n) ? n : null; };
+const nowISO = () => new Date().toISOString();
+const todayStr = () => new Date().toLocaleDateString('en-CA');
+const localDate = iso => new Date(iso).toLocaleDateString('en-CA');
+const dayDiff = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
+const toLocalInput = iso => { const d = new Date(iso); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+const mdLabel = ds => { const [y, m, d] = ds.split('-').map(Number); return `${m}月${d}日`; };
+const hm = iso => { const d = new Date(iso); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+
+const CUR = [
+  {c:'CNY',s:'¥',n:'人民币',d:2},{c:'MYR',s:'RM',n:'马币',d:2},{c:'THB',s:'฿',n:'泰铢',d:2},{c:'TWD',s:'NT$',n:'新台币',d:0},
+  {c:'SGD',s:'S$',n:'新币',d:2},{c:'HKD',s:'HK$',n:'港币',d:2},{c:'JPY',s:'¥',n:'日元',d:0},{c:'KRW',s:'₩',n:'韩元',d:0},
+  {c:'IDR',s:'Rp',n:'印尼盾',d:0},{c:'VND',s:'₫',n:'越南盾',d:0},{c:'PHP',s:'₱',n:'比索',d:2},{c:'USD',s:'US$',n:'美元',d:2},
+  {c:'EUR',s:'€',n:'欧元',d:2},{c:'GBP',s:'£',n:'英镑',d:2},{c:'AUD',s:'A$',n:'澳币',d:2}
+];
+const CATS = [
+  {k:'food',n:'吃',i:'ti-bowl-chopsticks',c:'#A87B7F'},{k:'transport',n:'交通',i:'ti-train',c:'#8c97a8'},
+  {k:'fun',n:'玩',i:'ti-camera',c:'#c9b48a'},{k:'shopping',n:'购物',i:'ti-shopping-bag',c:'#8a9a8c'},
+  {k:'stay',n:'住',i:'ti-bed',c:'#b39aa8'},{k:'other',n:'其他',i:'ti-dots',c:'#b8b0ae'}
+];
+const catOf = k => CATS.find(c => c.k === k) || CATS[5];
+const WCOLORS = ['#c9b48a','#8a9a8c','#8c97a8','#b39aa8','#c99a8a','#9a9a9a'];
+const ICONS = ['ti-bowl-chopsticks','ti-soup','ti-meat','ti-pizza','ti-coffee','ti-ice-cream','ti-beer','ti-train','ti-bus','ti-car','ti-plane','ti-bed','ti-package','ti-shopping-bag','ti-shirt','ti-gift','ti-camera','ti-ticket','ti-building-store','ti-device-mobile','ti-medicine-syrup','ti-cash','ti-wallet','ti-dots'];
+const KW = [
+  [/串|烧烤|烤肉|火锅|肉|鸡|鸭|牛|羊|猪/, 'ti-meat'],
+  [/面|粉|饭|粥|早茶|点心|餐|饺|包子|馄饨|肠粉/, 'ti-bowl-chopsticks'],
+  [/汤|煲/, 'ti-soup'],
+  [/奶茶|咖啡|coffee|茶|饮料|喜茶|瑞幸|星巴克/i, 'ti-coffee'],
+  [/冰淇淋|雪糕|甜品|糖水|蛋糕/, 'ti-ice-cream'],
+  [/啤酒|酒吧|beer/i, 'ti-beer'],
+  [/pdd|拼多多|淘宝|京东|快递|包裹|taobao/i, 'ti-package'],
+  [/地铁|metro|mrt|bts|lrt|高铁|火车/i, 'ti-train'],
+  [/巴士|公交|bus/i, 'ti-bus'],
+  [/滴滴|didi|grab|taxi|的士|打车|出租/i, 'ti-car'],
+  [/机票|航班|飞机|flight/i, 'ti-plane'],
+  [/酒店|hotel|民宿|airbnb/i, 'ti-bed'],
+  [/门票|票|ticket/i, 'ti-ticket'],
+  [/拍照|照相|写真|摄影/, 'ti-camera'],
+  [/衣|裤|鞋|裙|shirt/i, 'ti-shirt'],
+  [/礼物|手信|送/, 'ti-gift'],
+  [/药/, 'ti-medicine-syrup'],
+  [/话费|流量|sim|esim/i, 'ti-device-mobile']
+];
+const DEF_QUICK = [{name:'地铁',cat:'transport',icon:'ti-train'},{name:'奶茶',cat:'food',icon:'ti-coffee'},{name:'PDD',cat:'shopping',icon:'ti-package'}];
+const DEF_PHRASES = ['手信','送人','自己用','跟 Baeny 一起','家里用','订金'];
+
+let sb = null, user = null;
+let db = {trips:[], wallets:[], entries:[], prefs:{}};
+let outbox = [];
+const st = {view:'home', tripId:null, hide:false, list:'latest', menu:false, q:'', qcat:'', qall:false, editTrip:null, lastWallet:{}};
+try { const d = JSON.parse(localStorage.getItem(LSK + '.dev') || '{}'); st.hide = !!d.hide; st.tripId = d.tripId || null; st.list = d.list || 'latest'; st.lastWallet = d.lastWallet || {}; } catch (e) {}
+const saveDev = () => { try { localStorage.setItem(LSK + '.dev', JSON.stringify({hide:st.hide, tripId:st.tripId, list:st.list, lastWallet:st.lastWallet})); } catch (e) {} };
+const cacheKey = () => LSK + '.data.' + (REMOTE ? (user ? user.id : 'anon') : 'local');
+function saveCache() { try { localStorage.setItem(cacheKey(), JSON.stringify({db, outbox})); } catch (e) { toast('手机空间不够，保存失败'); } }
+function loadCache() {
+  db = {trips:[], wallets:[], entries:[], prefs:{}}; outbox = [];
+  try { const c = JSON.parse(localStorage.getItem(cacheKey()) || 'null'); if (c) { db = Object.assign(db, c.db || {}); outbox = c.outbox || []; } } catch (e) {}
+}
+
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+
+/* ---------- data layer ---------- */
+const COLS = {
+  trips:['id','name','currency','symbol','start_date','end_date','mode','created_at','updated_at'],
+  wallets:['id','trip_id','name','sub','kind','color','rate','show_rm','sort','created_at','updated_at'],
+  entries:['id','trip_id','type','amount','wallet_id','to_wallet_id','category','title','note','icon','occurred_at','reimburse','rm_paid','fee','photos','created_at','updated_at']
+};
+function clean(t, row) { const o = {}; for (const k of COLS[t]) if (row[k] !== undefined) o[k] = row[k]; return o; }
+function put(t, row) {
+  row.updated_at = nowISO(); if (!row.created_at) row.created_at = row.updated_at;
+  const a = db[t]; const i = a.findIndex(x => x.id === row.id); if (i >= 0) a[i] = row; else a.push(row);
+  if (REMOTE) outbox.push({op:'upsert', t, row:clean(t, row)});
+  saveCache(); flush();
+}
+function del(t, id) {
+  db[t] = db[t].filter(x => x.id !== id);
+  if (t === 'trips') { db.wallets = db.wallets.filter(w => w.trip_id !== id); db.entries = db.entries.filter(e => e.trip_id !== id); }
+  if (REMOTE) outbox.push({op:'del', t, id});
+  saveCache(); flush();
+}
+function setPrefs(p) { db.prefs = p; if (REMOTE) outbox.push({op:'prefs', data:p}); saveCache(); flush(); }
+const prefs = () => ({quick: db.prefs.quick || DEF_QUICK, phrases: db.prefs.phrases || DEF_PHRASES});
+
+let flushing = false;
+const permanent = e => !!(e && e.code && /^[0-9A-Z]{5}$/.test(String(e.code)));
+async function flush() {
+  if (!REMOTE || !user || flushing) return;
+  if (!navigator.onLine) { syncUI(); return; }
+  flushing = true; syncUI();
+  while (outbox.length) {
+    const o = outbox[0]; let r;
+    try {
+      if (o.op === 'upsert') r = await sb.from(o.t).upsert({...o.row, user_id:user.id});
+      else if (o.op === 'del') r = await sb.from(o.t).delete().eq('id', o.id);
+      else r = await sb.from('prefs').upsert({user_id:user.id, data:o.data, updated_at:nowISO()});
+      if (r.error) throw r.error;
+      outbox.shift(); saveCache();
+    } catch (e) {
+      console.warn('sync', e);
+      if (permanent(e)) { outbox.shift(); saveCache(); toast('有一笔同步失败：' + (e.message || e.code)); }
+      else break;
+    }
+  }
+  flushing = false; syncUI();
+}
+function syncUI() { const d = $('#sync'); if (d) d.style.visibility = outbox.length ? 'visible' : 'hidden'; const s = $('#syncText'); if (s) s.textContent = syncLabel(); }
+const syncLabel = () => !REMOTE ? '本地模式：数据只存在这部手机' : outbox.length ? `还有 ${outbox.length} 项等上传${navigator.onLine ? '' : '（没网）'}` : '已同步';
+const N = r => { for (const k of ['amount','rate','rm_paid','fee','sort']) if (r[k] != null) r[k] = Number(r[k]); if (r.photos == null) r.photos = []; return r; };
+async function pullAll(table) {
+  let all = [], from = 0;
+  for (;;) { const {data, error} = await sb.from(table).select('*').range(from, from + 999); if (error) throw error; all = all.concat(data); if (data.length < 1000) break; from += 1000; }
+  return all;
+}
+async function pull() {
+  if (!REMOTE || !user || !navigator.onLine) return;
+  await flush(); if (outbox.length) return;
+  try {
+    const [t, w, e, p] = await Promise.all([pullAll('trips'), pullAll('wallets'), pullAll('entries'), sb.from('prefs').select('*').maybeSingle()]);
+    if (outbox.length) return;
+    db = {trips:t, wallets:w.map(N), entries:e.map(N), prefs:(p.data && p.data.data) || {}};
+    saveCache(); ensureTrip(); if (!$('#sheet').classList.contains('open')) render();
+  } catch (err) { console.warn('pull', err); }
+}
+window.addEventListener('online', () => { flush().then(pull); });
+window.addEventListener('offline', syncUI);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+
+/* ---------- photos ---------- */
+const urlCache = {};
+async function photoURL(p) {
+  if (!p) return '';
+  if (p.startsWith('data:')) return p;
+  if (urlCache[p] && urlCache[p].exp > Date.now()) return urlCache[p].url;
+  if (!REMOTE || !navigator.onLine) return '';
+  const {data, error} = await sb.storage.from('photos').createSignedUrl(p, 3600);
+  if (error) return '';
+  urlCache[p] = {url:data.signedUrl, exp:Date.now() + 3500e3};
+  return data.signedUrl;
+}
+function hydratePhotos(root) { root.querySelectorAll('img[data-p]').forEach(async img => { const u = await photoURL(img.dataset.p); if (u) img.src = u; }); }
+function compress(file, max, q) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => { const im = new Image(); im.onload = () => {
+      const s = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas');
+      c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? res(b) : rej(new Error('压缩失败')), 'image/jpeg', q);
+    }; im.onerror = () => rej(new Error('读不到这张图片')); im.src = fr.result; };
+    fr.onerror = () => rej(fr.error); fr.readAsDataURL(file);
+  });
+}
+const blobToData = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+async function addPhoto(file, entryId) {
+  if (REMOTE) {
+    if (!navigator.onLine) throw new Error('图片要有网才能上传');
+    const b = await compress(file, 1600, .82);
+    const path = `${user.id}/${entryId}/${uid()}.jpg`;
+    const {error} = await sb.storage.from('photos').upload(path, b, {contentType:'image/jpeg'});
+    if (error) throw error;
+    return path;
+  }
+  return blobToData(await compress(file, 1000, .72));
+}
+async function removePhotoFile(p) { if (REMOTE && p && !p.startsWith('data:')) { try { await sb.storage.from('photos').remove([p]); } catch (e) {} } }
+
+/* ---------- money ---------- */
+const trip = () => db.trips.find(t => t.id === st.tripId);
+const curOf = t => CUR.find(c => c.c === (t && t.currency)) || {c:(t && t.currency) || '', s:(t && t.symbol) || '', d:2};
+const fmtN = (n, d) => Number(n).toLocaleString('en-US', {minimumFractionDigits:d, maximumFractionDigits:d});
+function money(n, t, o = {}) {
+  if (st.hide && !o.force) return '••••';
+  const c = curOf(t); const neg = n < -0.0049;
+  return (o.sign && n > 0.0049 ? '+' : '') + (neg ? '−' : '') + c.s + fmtN(Math.abs(n), c.d);
+}
+const rmF = (n, force) => (st.hide && !force) ? '••••' : 'RM ' + fmtN(n, 2);
+const showRM = t => t && t.currency !== 'MYR';
+const walletsOf = tid => db.wallets.filter(w => w.trip_id === tid).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+const entriesOf = tid => db.entries.filter(e => e.trip_id === tid);
+const byTime = (a, b) => (b.occurred_at || '').localeCompare(a.occurred_at || '') || (b.created_at || '').localeCompare(a.created_at || '');
+
+function walletStat(w, ents) {
+  let bal = 0, rmIn = 0, fxIn = 0;
+  for (const e of ents) {
+    const a = Number(e.amount) || 0;
+    if (e.type === 'topup' && e.wallet_id === w.id) { bal += a; if (e.rm_paid != null && e.rm_paid !== '') { rmIn += Number(e.rm_paid); fxIn += a; } }
+    else if (e.type === 'income' && e.wallet_id === w.id) bal += a;
+    else if (e.type === 'expense' && e.wallet_id === w.id) bal -= a;
+    else if (e.type === 'transfer') { if (e.wallet_id === w.id) bal -= a; if (e.to_wallet_id === w.id) bal += a; }
+  }
+  const rate = (w.rate != null && w.rate !== '') ? Number(w.rate) : (fxIn ? rmIn / fxIn : null);
+  return {bal:r2(bal), rate:(w.show_rm === false ? null : rate), rawRate:rate};
+}
+function tripStats(t) {
+  const ents = entriesOf(t.id), ws = walletsOf(t.id);
+  const wst = {}; let bal = 0;
+  for (const w of ws) { wst[w.id] = walletStat(w, ents); bal += wst[w.id].bal; }
+  let spent = 0, reimb = 0, recv = 0, fundIn = 0, rmSpent = 0, noRate = false;
+  for (const e of ents) {
+    const a = Number(e.amount) || 0, rate = wst[e.wallet_id] ? wst[e.wallet_id].rate : null;
+    if (e.type === 'expense') { spent += a; if (rate != null) rmSpent += a * rate; else noRate = true; }
+    else if (e.type === 'income') { if (e.reimburse) { reimb += a; if (rate != null) rmSpent -= a * rate; } else recv += a; fundIn += e.reimburse ? 0 : a; }
+    if (e.type === 'topup') fundIn += a;
+  }
+  return {ents, ws, wst, bal:r2(bal), spent:r2(spent), reimb:r2(reimb), net:r2(spent - reimb), recv:r2(recv), fundIn:r2(fundIn), rmSpent:r2(rmSpent), noRate};
+}
+function tripStatus(t) { const d = todayStr(); if (t.start_date && d < t.start_date) return 'up'; if (t.end_date && d > t.end_date) return 'past'; return 'now'; }
+function daysLeft(t) { if (!t.end_date) return null; const d = todayStr(); const from = (t.start_date && d < t.start_date) ? t.start_date : d; const n = dayDiff(from, t.end_date) + 1; return n > 0 ? n : null; }
+function tripDays(t) { return (t.start_date && t.end_date) ? dayDiff(t.start_date, t.end_date) + 1 : null; }
+function dayNo(t) { if (!t.start_date) return null; const n = dayDiff(t.start_date, todayStr()) + 1; const tot = tripDays(t); if (n < 1 || (tot && n > tot)) return null; return tot ? `第 ${n} / ${tot} 天` : `第 ${n} 天`; }
+function dateRange(t) { if (!t.start_date) return ''; return mdLabel(t.start_date) + (t.end_date ? ' – ' + mdLabel(t.end_date) : ''); }
+
+function autoIcon(e) {
+  if (e.icon) return {i:e.icon};
+  if (e.type === 'income') { const s = (e.title || '').trim(); return {letter: s ? s[0].toUpperCase() : '+'}; }
+  if (e.type === 'topup') return {i:'ti-arrow-down-left', muted:true};
+  if (e.type === 'transfer') return {i:'ti-arrows-exchange', muted:true};
+  const txt = (e.title || '') + ' ' + (e.note || '');
+  for (const [re, ic] of KW) if (re.test(txt)) return {i:ic};
+  return {i:catOf(e.category).i};
+}
+function iconHTML(e) {
+  const a = autoIcon(e);
+  if (a.letter) return `<span class="ic letter">${esc(a.letter)}</span>`;
+  return `<span class="ic${a.muted ? ' muted' : ''}"><i class="ti ${esc(a.i)}" aria-hidden="true"></i></span>`;
+}
+const wName = id => { const w = db.wallets.find(x => x.id === id); return w ? w.name : '—'; };
+const wDot = id => { const w = db.wallets.find(x => x.id === id); return `<span class="dot" style="background:${esc(w ? w.color : '#999')}"></span>`; };
+
+function rowHTML(e, t, withDate) {
+  const title = e.type === 'topup' ? (e.title || '换钱') : e.type === 'transfer' ? (e.title || '转账') : (e.title || catOf(e.category).n);
+  const bits = [];
+  if (withDate) bits.push(mdLabel(localDate(e.occurred_at)) + ' ' + hm(e.occurred_at)); else bits.push(hm(e.occurred_at));
+  if (e.type === 'transfer') bits.push(esc(wName(e.wallet_id)) + ' → ' + esc(wName(e.to_wallet_id)));
+  else bits.push(wDot(e.wallet_id) + esc(wName(e.wallet_id)));
+  if (e.type === 'expense' || (e.type === 'income' && e.category)) bits.push(esc(catOf(e.category).n));
+  if (e.reimburse) bits.push('还我');
+  if (e.note) bits.push(esc(e.note));
+  const cam = (e.photos && e.photos.length) ? ' <i class="ti ti-photo" style="font-size:13px;color:var(--mut)" aria-hidden="true"></i>' : '';
+  let cls = '', amt;
+  if (e.type === 'expense') amt = money(e.amount, t);
+  else if (e.type === 'income') { cls = ' in'; amt = money(e.amount, t, {sign:true}); }
+  else if (e.type === 'topup') { cls = ' mu'; amt = money(e.amount, t, {sign:true}); }
+  else { cls = ' mu'; amt = money(e.amount, t); }
+  return `<button class="row" data-act="edit" data-id="${esc(e.id)}">${iconHTML(e)}<div class="rt"><div class="t">${esc(title)}${cam}</div><div class="s">${bits.join(' · ')}</div></div><div class="amt num${cls}">${amt}</div></button>`;
+}
+
+/* ---------- views ---------- */
+function ensureTrip() {
+  if (st.tripId && db.trips.some(t => t.id === st.tripId)) return;
+  const now = db.trips.filter(t => tripStatus(t) === 'now').sort((a, b) => (b.start_date || '').localeCompare(a.start_date || ''));
+  const any = [...db.trips].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+  st.tripId = (now[0] || any[0] || {}).id || null; saveDev();
+}
+function render() {
+  const app = $('#app');
+  if (REMOTE && !user) { app.innerHTML = loginView(); return; }
+  if (!db.trips.length && st.view !== 'tripEdit' && st.view !== 'settings') st.view = 'trips';
+  const v = {home:homeView, trips:tripsView, tripEdit:tripEditView, search:searchView, summary:summaryView, settings:settingsView}[st.view] || homeView;
+  app.innerHTML = v();
+  if (st.view === 'search') renderResults();
+  hydratePhotos(app); syncUI();
+}
+function go(v) { st.view = v; st.menu = false; render(); window.scrollTo(0, 0); }
+
+function loginView() {
+  return `<div class="wrap" style="padding-top:calc(70px + env(safe-area-inset-top))">
+  <div class="logo"><i class="ti ti-luggage" aria-hidden="true"></i></div>
+  <div style="text-align:center;font-size:28px;font-weight:400;margin:10px 0 30px">$</div>
+  <form id="loginForm" autocomplete="on">
+  <div class="fld"><input id="lEmail" type="email" placeholder="Email" autocomplete="email" required></div>
+  <div class="fld"><input id="lPass" type="password" placeholder="密码" autocomplete="${st.signup ? 'new-password' : 'current-password'}" minlength="6" required></div>
+  <div class="err" id="lErr"></div>
+  <div class="spacer"></div>
+  <button class="btn" type="submit">${st.signup ? '注册' : '登入'}</button>
+  </form>
+  <button class="link" data-act="toggleSignup" style="display:flex;margin:14px auto">${st.signup ? '已经有账号？登入' : '还没有账号？注册'}</button>
+  </div>`;
+}
+
+function homeView() {
+  const t = trip(); if (!t) return tripsView();
+  const s = tripStats(t), fixed = t.mode === 'fixed';
+  const other = db.trips.filter(x => x.id !== t.id).sort((a, b) => {
+    const sa = tripStatus(a) === 'up' ? 0 : 1, sb2 = tripStatus(b) === 'up' ? 0 : 1;
+    return sa - sb2 || (b.updated_at || '').localeCompare(a.updated_at || '');
+  })[0];
+  const menu = st.menu ? `<div class="menu" role="menu">
+    <button data-act="pickTrip" data-id="${esc(t.id)}">${esc(t.name)}<i class="ti ti-check" aria-hidden="true"></i></button>
+    ${other ? `<button class="m" data-act="pickTrip" data-id="${esc(other.id)}">${esc(other.name)}</button>` : ''}
+    <hr><button class="m" data-act="go" data-v="trips">全部<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>` : '';
+  const wrows = s.ws.map(w => { const x = s.wst[w.id];
+    const sub = (x.rate != null && showRM(t) && Math.abs(x.bal) > 0.004) ? `<small class="num">≈ ${rmF(x.bal * x.rate)}</small>` : '';
+    return `<div class="wr"><span><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}${w.sub ? `<span style="opacity:.7;font-size:12px"> · ${esc(w.sub)}</span>` : ''}</span><span style="text-align:right"><b class="num">${money(x.bal, t)}</b>${sub}</span></div>`; }).join('');
+  const left = daysLeft(t);
+  const pct = s.fundIn > 0 ? Math.max(0, Math.min(100, s.bal / s.fundIn * 100)) : 0;
+  const fixedBits = fixed ? `<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div><div class="wr" style="padding:0;font-size:12px"><span class="num">花了 ${money(s.net, t)}</span><span class="num">共 ${money(s.fundIn, t)}</span></div>` : '';
+  const perDay = (fixed && left) ? `<div class="box" style="display:flex;justify-content:space-between;align-items:baseline;margin-top:10px"><span class="sub">剩 ${left} 天，每天</span><span class="num" style="font-size:20px;font-weight:400">${money(s.bal / left, t)}</span></div>` : '';
+  const ents = s.ents.slice().sort(byTime);
+  let list = '';
+  if (!ents.length) list = `<div class="empty">还没有记录<br><span class="lb">点下面的 + 记第一笔</span></div>`;
+  else if (st.list === 'day') {
+    const groups = {}; for (const e of ents) (groups[localDate(e.occurred_at)] ||= []).push(e);
+    list = Object.keys(groups).sort().reverse().map(d => { const g = groups[d];
+      const net = g.reduce((n, e) => n + (e.type === 'expense' ? +e.amount : (e.type === 'income' && e.reimburse) ? -e.amount : 0), 0);
+      return `<div class="dh"><span>${mdLabel(d)}${d === todayStr() ? ' · 今天' : ''}</span><span class="num">${Math.abs(net) > 0.004 ? money(net, t) : ''}</span></div>${g.map(e => rowHTML(e, t, false)).join('')}`; }).join('');
+  } else list = ents.map(e => rowHTML(e, t, true)).join('');
+  return `<div class="wrap">
+  <div class="top"><button class="ttl" data-act="menu" aria-expanded="${st.menu}">${esc(t.name)} <i class="ti ti-chevron-${st.menu ? 'up' : 'down'}" style="font-size:15px" aria-hidden="true"></i></button>
+  <span style="display:flex;align-items:center"><span class="lb" style="margin-right:2px">${esc(dayNo(t) || '')}</span><span id="sync" class="syncdot" title="等上传"></span><button class="ib" data-act="go" data-v="search" aria-label="搜索"><i class="ti ti-search" aria-hidden="true"></i></button></span>${menu}</div>
+  <div class="hero">
+   <div style="display:flex;justify-content:space-between;align-items:center"><span class="l">${fixed ? '还能花' : '剩余'}</span><button class="eye" data-act="eye" aria-label="${st.hide ? '显示金额' : '隐藏金额'}"><i class="ti ${st.hide ? 'ti-eye-off' : 'ti-eye'}" aria-hidden="true"></i></button></div>
+   <div class="big num">${st.hide ? curOf(t).s + ' ••••' : money(s.bal, t)}</div>
+   ${fixedBits}
+   ${s.ws.length ? '<div class="hr"></div>' + wrows : ''}
+  </div>
+  ${perDay}
+  <div class="line"><span>已花${s.reimb ? '（扣掉还我的）' : ''} <span class="num" style="color:var(--ink)">${money(s.net, t)}</span></span><button class="link" data-act="go" data-v="summary">总结<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
+  ${s.recv ? `<div class="line" style="padding-top:0"><span>收到 <span class="num" style="color:var(--rose)">${money(s.recv, t, {sign:true})}</span></span></div>` : ''}
+  <div class="seg"><button data-act="list" data-v="latest" class="${st.list === 'latest' ? 'on' : ''}">最新</button><button data-act="list" data-v="day" class="${st.list === 'day' ? 'on' : ''}">按天</button></div>
+  <div>${list}</div>
+  </div><button class="fab" data-act="new" aria-label="记一笔"><i class="ti ti-plus" aria-hidden="true"></i></button>`;
+}
+
+function tripsView() {
+  const groups = {now:[], up:[], past:[]};
+  for (const t of db.trips) groups[tripStatus(t)].push(t);
+  groups.now.sort((a, b) => (b.start_date || '').localeCompare(a.start_date || ''));
+  groups.up.sort((a, b) => (a.start_date || '').localeCompare(b.start_date || ''));
+  groups.past.sort((a, b) => (b.end_date || '').localeCompare(a.end_date || ''));
+  const row = t => { const s = tripStats(t);
+    return `<div class="row" style="padding:0"><button class="row" style="border:0;flex:1" data-act="pickTrip" data-id="${esc(t.id)}"><span class="ic"><i class="ti ti-luggage" aria-hidden="true"></i></span><div class="rt"><div class="t">${esc(t.name)}</div><div class="s">${esc(dateRange(t))} · ${t.mode === 'fixed' ? '固定额度' : '钱包模式'}</div></div><div class="amt num">${money(s.net, t)}</div></button><button class="ib" data-act="editTrip" data-id="${esc(t.id)}" aria-label="编辑 ${esc(t.name)}"><i class="ti ti-pencil" aria-hidden="true"></i></button></div>`; };
+  const sec = (n, a) => a.length ? `<div class="sec">${n}</div>${a.map(row).join('')}` : '';
+  const empty = !db.trips.length ? `<div class="empty"><div class="logo" style="margin-bottom:16px"><i class="ti ti-luggage" aria-hidden="true"></i></div>开始你的第一趟旅行</div>
+    <button class="btn" data-act="newTrip">新旅行</button><button class="btn ghost" data-act="seed">导入广州（已有账目）</button>` : '';
+  return `<div class="wrap">
+  <div class="top">${db.trips.length && trip() ? `<button class="ib" data-act="go" data-v="home" aria-label="返回" style="margin-left:-12px"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>` : '<span></span>'}<span style="font-size:15px">所有旅行</span><button class="ib" data-act="go" data-v="settings" aria-label="设定" style="margin-right:-12px"><i class="ti ti-settings" aria-hidden="true"></i></button></div>
+  ${empty}${sec('进行中', groups.now)}${sec('接下来', groups.up)}${sec('过去', groups.past)}
+  ${db.trips.length ? '<div class="spacer"></div><button class="btn ghost" data-act="newTrip"><i class="ti ti-plus" aria-hidden="true"></i> 新旅行</button>' : ''}
+  </div>`;
+}
+
+/* ----- trip editor ----- */
+function openTripEditor(id) {
+  const t = id ? db.trips.find(x => x.id === id) : null;
+  const d = todayStr();
+  st.editTrip = t ? {isNew:false, id:t.id, name:t.name, currency:t.currency, start_date:t.start_date || '', end_date:t.end_date || '', mode:t.mode || 'wallet',
+      wallets:walletsOf(t.id).map(w => ({...w, rate:w.rate ?? '', _new:false})), delArm:false}
+    : {isNew:true, id:uid(), name:'', currency:'CNY', start_date:d, end_date:'', mode:'wallet',
+      wallets:[{id:uid(), name:'现金', sub:'', kind:'cash', color:WCOLORS[0], rate:'', show_rm:false, _new:true, open:'', openRM:''}], delArm:false};
+  go('tripEdit');
+}
+function tripEditView() {
+  const f = st.editTrip; if (!f) return tripsView();
+  const wc = (w, i) => `<div class="wcard" data-wi="${i}">
+    <div class="fld" style="display:flex;align-items:center;gap:10px"><button data-act="wColor" data-i="${i}" aria-label="换颜色" style="width:28px;height:28px;display:flex;align-items:center;justify-content:center"><span class="dot" style="background:${esc(w.color)};width:14px;height:14px;margin:0"></span></button><input data-w="name" data-i="${i}" value="${esc(w.name)}" placeholder="钱包名称"><button class="ib" data-act="wDel" data-i="${i}" aria-label="删除钱包" style="width:36px;height:36px;font-size:18px"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+    <div class="fld"><input data-w="sub" data-i="${i}" value="${esc(w.sub || '')}" placeholder="小字说明（可选，例如：支付宝扣）"></div>
+    <div class="fld"><div class="chips">${[['cash','现金'],['card','卡'],['ewallet','电子钱包']].map(([k, n]) => `<button class="chip${w.kind === k ? ' on' : ''}" data-act="wKind" data-i="${i}" data-v="${k}">${n}</button>`).join('')}</div></div>
+    ${w.kind !== 'cash' && f.currency !== 'MYR' ? `<div class="fld"><input data-w="rate" data-i="${i}" value="${esc(w.rate)}" inputmode="decimal" placeholder="固定汇率 1 ${esc(f.currency)} = ? RM（可选）"></div>` : ''}
+    ${w._new ? `<div class="fld cols"><input data-w="open" data-i="${i}" value="${esc(w.open || '')}" inputmode="decimal" placeholder="开始余额 ${esc(curOf(f).s)}">${w.kind !== 'cash' && f.currency !== 'MYR' && !w.rate ? `<input data-w="openRM" data-i="${i}" value="${esc(w.openRM || '')}" inputmode="decimal" placeholder="付了 RM（可选）">` : ''}</div>` : ''}
+  </div>`;
+  return `<div class="wrap">
+  <div class="top"><button class="ib" data-act="go" data-v="trips" aria-label="返回" style="margin-left:-12px"><i class="ti ti-arrow-left" aria-hidden="true"></i></button><span style="font-size:15px">${f.isNew ? '新旅行' : '编辑旅行'}</span><span style="width:32px"></span></div>
+  <div class="fld"><input id="tName" value="${esc(f.name)}" placeholder="地点，例如：曼谷" style="font-size:20px"></div>
+  <div class="two" style="margin-top:6px"><label class="fld"><span class="lb">开始</span><input id="tStart" type="date" value="${esc(f.start_date)}"></label><label class="fld"><span class="lb">结束</span><input id="tEnd" type="date" value="${esc(f.end_date)}"></label></div>
+  <label class="fld" style="display:block"><span class="lb">货币</span><select id="tCur">${CUR.map(c => `<option value="${c.c}"${c.c === f.currency ? ' selected' : ''}>${c.s} ${c.c} · ${c.n}</option>`).join('')}</select></label>
+  <div class="fl">怎么管钱</div>
+  <button class="opt${f.mode === 'wallet' ? ' on' : ''}" data-act="tMode" data-v="wallet"><div>钱包模式</div><div class="lb">钱包随时可以充值、换钱、收钱</div></button>
+  <button class="opt${f.mode === 'fixed' ? ' on' : ''}" data-act="tMode" data-v="fixed"><div>固定额度</div><div class="lb">一开始换好多少，就只花这么多，会算每天还能花多少</div></button>
+  <div class="fl">钱包</div>
+  ${f.wallets.map(wc).join('')}
+  <button class="chip" data-act="wAdd"><i class="ti ti-plus" aria-hidden="true"></i>加钱包</button>
+  <div class="spacer"></div><div class="spacer"></div>
+  <button class="btn" data-act="tSave">${f.isNew ? '开始' : '保存'}</button>
+  ${f.isNew ? '' : `<button class="btn danger" data-act="tDelete">${f.delArm ? '再按一次：删除这趟旅行和所有账目' : '删除旅行'}</button>`}
+  </div>`;
+}
+function readTripForm() {
+  const f = st.editTrip; if (!f) return;
+  const v = id => { const el = $('#' + id); return el ? el.value : null; };
+  if ($('#tName')) { f.name = v('tName'); f.start_date = v('tStart'); f.end_date = v('tEnd'); f.currency = v('tCur'); }
+  document.querySelectorAll('[data-w]').forEach(el => { const w = f.wallets[+el.dataset.i]; if (w) w[el.dataset.w] = el.value; });
+}
+function saveTrip() {
+  readTripForm(); const f = st.editTrip;
+  if (!f.name.trim()) return toast('写一下地点');
+  if (f.end_date && f.start_date && f.end_date < f.start_date) return toast('结束日期比开始早');
+  if (!f.wallets.length) return toast('至少要一个钱包');
+  for (const w of f.wallets) if (!String(w.name).trim()) return toast('钱包要有名称');
+  const c = curOf({currency:f.currency});
+  const existing = db.trips.find(x => x.id === f.id) || {};
+  put('trips', {...existing, id:f.id, name:f.name.trim(), currency:f.currency, symbol:c.s, start_date:f.start_date || null, end_date:f.end_date || null, mode:f.mode});
+  const keep = new Set();
+  f.wallets.forEach((w, i) => {
+    keep.add(w.id);
+    const rate = pnum(w.rate);
+    const old = db.wallets.find(x => x.id === w.id) || {};
+    put('wallets', {...clean('wallets', old), id:w.id, trip_id:f.id, name:String(w.name).trim(), sub:String(w.sub || '').trim() || null, kind:w.kind, color:w.color, rate:(w.kind === 'cash' ? null : rate), show_rm:w.kind !== 'cash', sort:i});
+    const open = pnum(w.open);
+    if (w._new && open) {
+      const orm = pnum(w.openRM);
+      put('entries', {id:uid(), trip_id:f.id, type:'topup', amount:r2(open), wallet_id:w.id, to_wallet_id:null, category:null, title:'开始余额', note:null, icon:null, occurred_at:nowISO(), reimburse:false, rm_paid:(orm && !rate && w.kind !== 'cash') ? orm : null, fee:null, photos:[]});
+    }
+  });
+  for (const w of walletsOf(f.id)) if (!keep.has(w.id)) del('wallets', w.id);
+  st.tripId = f.id; saveDev(); st.editTrip = null; go('home');
+}
+
+/* ----- search ----- */
+function searchView() {
+  return `<div class="wrap">
+  <div class="top" style="gap:6px"><button class="ib" data-act="go" data-v="home" aria-label="返回" style="margin-left:-12px;flex:none"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
+  <div class="srch"><i class="ti ti-search" style="color:var(--mut)" aria-hidden="true"></i><input id="q" type="search" value="${esc(st.q)}" placeholder="搜名称或备注" enterkeyhint="search"></div></div>
+  <div class="chips" style="margin-top:12px"><button class="chip${!st.qcat ? ' on' : ''}" data-act="qcat" data-v="">全部</button>${CATS.map(c => `<button class="chip${st.qcat === c.k ? ' on' : ''}" data-act="qcat" data-v="${c.k}">${c.n}</button>`).join('')}</div>
+  <div class="seg" style="margin-top:12px"><button data-act="qall" data-v="0" class="${!st.qall ? 'on' : ''}">这趟旅行</button><button data-act="qall" data-v="1" class="${st.qall ? 'on' : ''}">所有旅行</button></div>
+  <div id="results"></div>
+  </div><div id="totbar"></div>`;
+}
+function renderResults() {
+  const q = st.q.trim().toLowerCase();
+  const pool = (st.qall ? db.entries : entriesOf(st.tripId)).filter(e => e.type === 'expense' || e.type === 'income');
+  const res = pool.filter(e => {
+    if (st.qcat && e.category !== st.qcat) return false;
+    if (!q) return !!st.qcat || false;
+    const tr = db.trips.find(t => t.id === e.trip_id);
+    return [e.title, e.note, catOf(e.category).n, wName(e.wallet_id), st.qall && tr ? tr.name : ''].some(s => String(s || '').toLowerCase().includes(q));
+  }).sort(byTime);
+  const box = $('#results'), bar = $('#totbar'); if (!box) return;
+  if (!q && !st.qcat) { box.innerHTML = `<div class="empty lb">输入关键词，或选一个类别</div>`; bar.innerHTML = ''; return; }
+  if (!res.length) { box.innerHTML = `<div class="empty">没有找到</div>`; bar.innerHTML = ''; return; }
+  box.innerHTML = res.map(e => { const t = db.trips.find(x => x.id === e.trip_id); let h = rowHTML(e, t, true); if (st.qall && t) h = h.replace('<div class="s">', `<div class="s">${esc(t.name)} · `); return h; }).join('') + '<div style="height:70px"></div>';
+  const byCur = {}; let reimbAny = false;
+  for (const e of res) { const t = db.trips.find(x => x.id === e.trip_id); const k = t ? t.currency : '?';
+    const o = byCur[k] ||= {t, spent:0, reimb:0, recv:0};
+    if (e.type === 'expense') o.spent += +e.amount; else if (e.reimburse) { o.reimb += +e.amount; reimbAny = true; } else o.recv += +e.amount; }
+  const vals = Object.values(byCur);
+  const main = vals.map(o => money(o.spent - o.reimb, o.t, {force:false})).join(' · ');
+  const detail = reimbAny ? vals.map(o => `花 ${money(o.spent, o.t)} · 还我 −${money(o.reimb, o.t)}`).join('；') : '';
+  const label = (st.qcat ? catOf(st.qcat).n + ' · ' : '') + (q ? `“${esc(st.q.trim())}” · ` : '') + `${res.length} 笔`;
+  bar.innerHTML = `<div class="totbar"><div><div class="l">${label} · 合计</div>${detail ? `<div class="l num" style="font-size:11px;opacity:.85;margin-top:2px">${detail}</div>` : ''}</div><div class="v num">${main}</div></div>`;
+  hydratePhotos(box);
+}
+
+/* ----- summary ----- */
+function summaryView() {
+  const t = trip(); if (!t) return tripsView();
+  const s = tripStats(t), c = curOf(t);
+  const tot = tripDays(t); const st0 = tripStatus(t);
+  const elapsed = t.start_date ? Math.max(1, Math.min(tot || 1e9, dayDiff(t.start_date, todayStr()) + 1)) : null;
+  const daysForAvg = st0 === 'past' ? tot : st0 === 'now' ? elapsed : null;
+  const byCat = {}; for (const e of s.ents) { if (e.type === 'expense') byCat[e.category || 'other'] = (byCat[e.category || 'other'] || 0) + +e.amount; else if (e.type === 'income' && e.reimburse) byCat[e.category || 'other'] = (byCat[e.category || 'other'] || 0) - +e.amount; }
+  const cats = CATS.map(k => ({...k, v:r2(byCat[k.k] || 0)})).filter(x => x.v > 0.004).sort((a, b) => b.v - a.v);
+  const ct = cats.reduce((n, x) => n + x.v, 0) || 1;
+  const big = s.ents.filter(e => e.type === 'expense').sort((a, b) => b.amount - a.amount)[0];
+  let rmT = 0, fxT = 0; for (const e of s.ents) if (e.type === 'topup' && e.rm_paid != null) { rmT += +e.rm_paid; fxT += +e.amount; }
+  const fixedRates = s.ws.filter(w => w.rate != null && w.rate !== '');
+  const rateTxt = fxT ? fmtN(rmT / fxT, 4) : fixedRates.length ? fmtN(+fixedRates[0].rate, 4) : '—';
+  const rateSub = fxT ? '换钱平均（含手续费）' : fixedRates.length ? esc(fixedRates[0].name) : '没有汇率记录';
+  const F = n => money(n, t, {force:true});
+  return `<div class="wrap">
+  <div class="top"><button class="ib" data-act="go" data-v="home" aria-label="返回" style="margin-left:-12px"><i class="ti ti-arrow-left" aria-hidden="true"></i></button><span style="font-size:15px">旅行总结</span><button class="ib" data-act="saveImg" aria-label="存成图片" style="margin-right:-12px"><i class="ti ti-download" aria-hidden="true"></i></button></div>
+  <div id="sumCard" style="background:var(--bg);padding:4px 0 10px">
+  <div class="hero">
+    <div class="l" style="display:flex;align-items:center;gap:7px"><i class="ti ti-luggage" style="font-size:16px" aria-hidden="true"></i>${esc(t.name)}${t.start_date ? ' · ' + esc(dateRange(t)) : ''}${tot ? ` · ${tot} 天` : ''}</div>
+    <div class="big num" style="margin-top:10px">${F(s.net)}</div>
+    <div class="l num">${showRM(t) && s.rmSpent ? `≈ ${rmF(s.rmSpent, true)}${s.noRate ? '（不含现金）' : ''}` : ''}${daysForAvg ? `${showRM(t) && s.rmSpent ? ' · ' : ''}每天 ${F(s.net / daysForAvg)}` : ''}</div>
+    ${st0 === 'now' && tot ? `<div class="l" style="margin-top:4px;opacity:.85">到今天 ${elapsed} 天</div>` : ''}
+  </div>
+  ${cats.length ? `<div class="fl">类别</div><div class="cbar">${cats.map(x => `<i style="width:${(x.v / ct * 100).toFixed(1)}%;background:${x.c}"></i>`).join('')}</div>
+  ${cats.map(x => `<div class="row" style="padding:9px 2px"><span class="dot" style="background:${x.c}"></span><div class="rt">${x.n}</div><div class="amt num">${F(x.v)} · ${Math.round(x.v / ct * 100)}%</div></div>`).join('')}` : '<div class="empty">还没有花费</div>'}
+  <div class="tiles">
+   <div class="tile"><div class="lb">最贵一笔</div><div style="margin-top:3px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${big ? esc(big.title || catOf(big.category).n) : '—'}</div><div class="num" style="font-size:14px">${big ? F(big.amount) : ''}</div></div>
+   <div class="tile"><div class="lb">汇率</div><div class="num" style="margin-top:3px;font-size:14px">${showRM(t) ? rateTxt : '—'}</div><div class="lb">${showRM(t) ? rateSub : '马币旅行'}</div></div>
+  </div>
+  ${s.reimb || s.recv ? `<div class="line"><span>别人还我</span><span class="num">${F(s.reimb)}</span></div><div class="line"><span>收到</span><span class="num">${F(s.recv)}</span></div>` : ''}
+  <div class="lb" style="text-align:center;margin-top:16px;opacity:.7">$ · ${esc(c.c)}</div>
+  </div>
+  <div class="spacer"></div><button class="btn ghost" data-act="saveImg"><i class="ti ti-download" aria-hidden="true"></i> 存成图片</button>
+  </div>`;
+}
+async function saveImg() {
+  try {
+    if (!window.html2canvas) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'; s.onload = res; s.onerror = () => rej(new Error('要有网才能存图片')); document.head.appendChild(s); });
+    const el = $('#sumCard');
+    const canvas = await window.html2canvas(el, {backgroundColor:getComputedStyle(document.body).backgroundColor, scale:2});
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    const name = (trip().name || 'trip') + '-总结.png';
+    const file = new File([blob], name, {type:'image/png'});
+    if (navigator.canShare && navigator.canShare({files:[file]})) { await navigator.share({files:[file]}); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    toast('已存好');
+  } catch (e) { if (e && e.name === 'AbortError') return; toast(e.message || '存不了'); }
+}
+
+/* ----- settings ----- */
+function settingsView() {
+  const p = prefs();
+  return `<div class="wrap">
+  <div class="top"><button class="ib" data-act="go" data-v="trips" aria-label="返回" style="margin-left:-12px"><i class="ti ti-arrow-left" aria-hidden="true"></i></button><span style="font-size:15px">设定</span><span style="width:32px"></span></div>
+  <div class="sec">账号</div>
+  <div class="row" style="cursor:default"><div class="rt"><div class="t">${REMOTE && user ? esc(user.email) : '本地模式'}</div><div class="s" id="syncText">${esc(syncLabel())}</div></div></div>
+  <div class="sec">常用（记一笔时点一下就填好）</div>
+  <div id="quickList">${p.quick.map((q, i) => `<div class="row" style="cursor:default"><span class="ic"><i class="ti ${esc(q.icon || catOf(q.cat).i)}" aria-hidden="true"></i></span><div class="rt"><div class="t">${esc(q.name)}</div><div class="s">${esc(catOf(q.cat).n)}</div></div><button class="ib" data-act="qDel" data-i="${i}" aria-label="删除 ${esc(q.name)}"><i class="ti ti-x" aria-hidden="true"></i></button></div>`).join('')}</div>
+  <div class="box" style="margin-top:8px"><input id="qName" placeholder="名称，例如：早餐"><div class="chips" style="margin-top:8px">${CATS.map(c => `<button class="chip${(st.qNewCat || 'food') === c.k ? ' on' : ''}" data-act="qNewCat" data-v="${c.k}">${c.n}</button>`).join('')}</div><button class="chip soft" data-act="qAdd" style="margin-top:10px"><i class="ti ti-plus" aria-hidden="true"></i>加进常用</button></div>
+  <div class="sec">备注快捷字（一行一个）</div>
+  <div class="box" style="margin-top:8px"><textarea id="phr" rows="6">${esc(p.phrases.join('\n'))}</textarea></div>
+  <button class="chip soft" data-act="phrSave" style="margin-top:8px">保存快捷字</button>
+  ${REMOTE ? '<div class="spacer"></div><div class="spacer"></div><button class="btn ghost" data-act="logout">退出登入</button>' : ''}
+  </div>`;
+}
+
+/* ---------- entry sheet ---------- */
+let F = null;
+function openEntry(id) {
+  const t = trip(); if (!t) return;
+  const ws = walletsOf(t.id);
+  if (!ws.length) return toast('先在旅行里加一个钱包');
+  if (id) { const e = db.entries.find(x => x.id === id); if (!e) return;
+    F = {...e, photos:[...(e.photos || [])], amountS:fmtN(e.amount, curOf(trip()).d).replace(/,/g, ''), rmS:e.rm_paid != null ? String(e.rm_paid) : '', feeS:e.fee != null ? String(e.fee) : '', when:toLocalInput(e.occurred_at), isNew:false, delArm:false, pick:false};
+  } else {
+    const lw = st.lastWallet[t.id]; const w = ws.find(x => x.id === lw) || ws[ws.length - 1];
+    F = {id:uid(), trip_id:t.id, type:'expense', amountS:'', wallet_id:w.id, to_wallet_id:(ws.find(x => x.id !== w.id) || {}).id || null, category:'food', title:'', note:'', icon:null, reimburse:false, rmS:'', feeS:'', photos:[], when:toLocalInput(nowISO()), isNew:true, delArm:false, pick:false};
+  }
+  F._origPhotos = [...F.photos];
+  renderSheet(); const sh = $('#sheet'); sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false'); sh.scrollTop = 0;
+  if (F.isNew) setTimeout(() => { const a = $('#fAmt'); if (a) a.focus(); }, 280);
+}
+function closeSheet() { const sh = $('#sheet'); sh.classList.remove('open'); sh.setAttribute('aria-hidden', 'true'); F = null; setTimeout(() => { if (!F) sh.innerHTML = ''; }, 300); render(); }
+function hintText() {
+  const t = trip(); if (!F || !t) return '';
+  const a = pnum(F.amountS);
+  if (F.type === 'topup') { const rm = pnum(F.rmS), fee = pnum(F.feeS);
+    if (!showRM(t)) return '';
+    if (a && rm) return `汇率 ${fmtN(rm / a, 4)}（含手续费）${fee ? ` · 不含 ${fmtN((rm - fee) / a, 4)}` : ''}`;
+    return '填了付多少 RM，就会自动算汇率'; }
+  if (F.type === 'transfer' || !a || !showRM(t)) return '';
+  const w = db.wallets.find(x => x.id === F.wallet_id); if (!w) return '';
+  const x = walletStat(w, entriesOf(t.id)); if (x.rate == null) return '';
+  return `≈ ${rmF(a * x.rate, true)}`;
+}
+function renderSheet() {
+  const t = trip(); const c = curOf(t); const ws = walletsOf(t.id); const s = tripStats(t); const p = prefs();
+  const wchips = (key, val, skip) => ws.filter(w => w.id !== skip).map(w => `<button class="chip${val === w.id ? ' on' : ''}" data-act="fWallet" data-k="${key}" data-id="${esc(w.id)}"><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}<span class="num" style="opacity:.7;font-size:12px">${money(s.wst[w.id].bal, t, {force:true})}</span></button>`).join('');
+  const cur = autoIcon({...F, amount:0});
+  const tp = F.type;
+  const showCat = tp === 'expense' || tp === 'income';
+  $('#sheet').innerHTML = `<div class="wrap" style="padding-bottom:calc(30px + env(safe-area-inset-bottom))">
+  <div class="top"><button class="ib" data-act="close" aria-label="关闭" style="margin-left:-12px"><i class="ti ti-x" aria-hidden="true"></i></button><span style="font-size:15px;color:var(--sub)">${F.isNew ? '新记录' : '编辑'}</span>
+  <button class="ib" data-act="pickIcon" aria-label="换图标" style="margin-right:-8px">${tp === 'topup' || tp === 'transfer' ? '' : (cur.letter ? `<span class="ic letter">${esc(cur.letter)}</span>` : `<span class="ic"><i class="ti ${esc(cur.i)}" aria-hidden="true"></i></span>`)}</button></div>
+  ${F.pick ? `<div class="box" style="margin-top:6px"><div class="grid">${ICONS.map(i => `<button class="${F.icon === i ? 'on' : ''}" data-act="setIcon" data-v="${i}" aria-label="${i}"><i class="ti ${i}" aria-hidden="true"></i></button>`).join('')}</div><button class="link" data-act="setIcon" data-v="" style="margin-top:6px">自动选图标</button></div>` : ''}
+  <div class="seg">${[['expense','支出'],['income','收入'],['topup','换钱'],['transfer','转账']].map(([k, n]) => `<button data-act="fType" data-v="${k}" class="${tp === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+  <div class="amtin"><span>${tp === 'income' || tp === 'topup' ? '+' : ''}${esc(c.s)}</span><input id="fAmt" inputmode="decimal" placeholder="0" value="${esc(F.amountS)}" aria-label="金额" style="width:${Math.max(1.2, (F.amountS || '0').length * .62 + .3)}em"></div>
+  <div class="hint num" id="fHint">${esc(hintText())}</div>
+  ${tp === 'expense' && p.quick.length ? `<div class="fl">常用</div><div class="chips">${p.quick.map((q, i) => `<button class="chip" data-act="quick" data-i="${i}"><i class="ti ${esc(q.icon || catOf(q.cat).i)}" style="font-size:14px" aria-hidden="true"></i>${esc(q.name)}</button>`).join('')}</div>` : ''}
+  ${tp === 'transfer' ? `<div class="fl">从</div><div class="chips">${wchips('wallet_id', F.wallet_id)}</div><div class="fl">到</div><div class="chips">${wchips('to_wallet_id', F.to_wallet_id, F.wallet_id)}</div>`
+    : `<div class="fl">${tp === 'expense' ? '付款' : tp === 'income' ? '进到' : '换到哪个钱包'}</div><div class="chips">${wchips('wallet_id', F.wallet_id)}</div>`}
+  ${tp === 'topup' && showRM(t) ? `<div class="two" style="margin-top:6px"><label class="fld"><span class="lb">付了 RM（含手续费）</span><input id="fRM" inputmode="decimal" value="${esc(F.rmS)}" placeholder="0.00"></label><label class="fld"><span class="lb">手续费 RM（可选）</span><input id="fFee" inputmode="decimal" value="${esc(F.feeS)}" placeholder="0.00"></label></div>` : ''}
+  ${tp === 'income' ? `<button class="sw" data-act="reimb"><span>这是还我的钱<span class="lb" style="display:block">勾了会从"已花"扣掉</span></span><span class="tg${F.reimburse ? ' on' : ''}"></span></button>` : ''}
+  ${showCat ? `<div class="fl">类别</div><div class="chips">${CATS.map(k => `<button class="chip${F.category === k.k ? ' on' : ''}" data-act="fCat" data-v="${k.k}">${k.n}</button>`).join('')}</div>` : ''}
+  <div class="fl">${tp === 'income' ? '谁转的 / 名称' : '名称'}</div>
+  <div class="fld"><input id="fTitle" value="${esc(F.title || '')}" placeholder="${tp === 'income' ? '例如：Baeny 还钱' : tp === 'topup' ? '换钱' : tp === 'transfer' ? '转账' : '例如：面'}"></div>
+  <div class="fl">备注</div>
+  <div class="box"><textarea id="fNote" rows="2" placeholder="实际买了什么…">${esc(F.note || '')}</textarea></div>
+  <div class="chips" style="margin-top:8px">${p.phrases.map((x, i) => `<button class="chip soft" data-act="phrase" data-i="${i}">${esc(x)}</button>`).join('')}</div>
+  <div class="fl">图片</div>
+  <div class="thumbs">${F.photos.map((ph, i) => `<button data-act="viewPhoto" data-i="${i}" aria-label="看图片"><img class="th" data-p="${esc(ph)}" alt=""></button>`).join('')}<label class="add" aria-label="加图片"><i class="ti ti-camera-plus" aria-hidden="true"></i><input id="fPhoto" type="file" accept="image/*" multiple hidden></label></div>
+  <div class="fl">时间</div>
+  <div class="fld"><input id="fWhen" type="datetime-local" value="${esc(F.when)}"></div>
+  <div class="spacer"></div><div class="spacer"></div>
+  <button class="btn" data-act="fSave">保存</button>
+  ${F.isNew ? '' : `<button class="btn danger" data-act="fDel">${F.delArm ? '再按一次删除' : '删除'}</button>`}
+  </div>`;
+  hydratePhotos($('#sheet'));
+}
+function readSheet() {
+  if (!F) return; const v = id => { const el = $('#' + id); return el ? el.value : undefined; };
+  if (v('fAmt') !== undefined) F.amountS = v('fAmt');
+  if (v('fTitle') !== undefined) F.title = v('fTitle');
+  if (v('fNote') !== undefined) F.note = v('fNote');
+  if (v('fWhen') !== undefined) F.when = v('fWhen');
+  if (v('fRM') !== undefined) F.rmS = v('fRM');
+  if (v('fFee') !== undefined) F.feeS = v('fFee');
+}
+function saveEntry() {
+  readSheet(); const t = trip();
+  const a = pnum(F.amountS); if (!a || a <= 0) { toast('先填金额'); $('#fAmt') && $('#fAmt').focus(); return; }
+  if (F.type === 'transfer' && (!F.to_wallet_id || F.to_wallet_id === F.wallet_id)) return toast('选要转去哪个钱包');
+  const when = F.when ? new Date(F.when) : new Date();
+  const row = {id:F.id, trip_id:t.id, type:F.type, amount:r2(a), wallet_id:F.wallet_id, to_wallet_id:F.type === 'transfer' ? F.to_wallet_id : null,
+    category:(F.type === 'expense' || F.type === 'income') ? F.category : null, title:(F.title || '').trim() || null, note:(F.note || '').trim() || null,
+    icon:F.icon || null, occurred_at:isNaN(when) ? nowISO() : when.toISOString(), reimburse:F.type === 'income' ? !!F.reimburse : false,
+    rm_paid:F.type === 'topup' ? pnum(F.rmS) : null, fee:F.type === 'topup' ? pnum(F.feeS) : null, photos:F.photos, created_at:F.created_at};
+  if (F.type === 'income' && row.reimburse && !F.category) row.category = 'food';
+  for (const p of F._origPhotos) if (!F.photos.includes(p)) removePhotoFile(p);
+  put('entries', row);
+  if (F.type === 'expense') { st.lastWallet[t.id] = F.wallet_id; saveDev(); }
+  closeSheet(); toast('已保存');
+}
+function showViewer(i) {
+  const p = F.photos[i]; const v = document.createElement('div'); v.className = 'viewer'; v.setAttribute('role', 'dialog');
+  v.innerHTML = `<img alt="" data-p="${esc(p)}"><div class="vb"><button data-x="del">删除这张</button><button data-x="close">关闭</button></div>`;
+  document.body.appendChild(v); hydratePhotos(v);
+  v.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b && ev.target !== v) return;
+    if (b && b.dataset.x === 'del') { F.photos.splice(i, 1); readSheet(); renderSheet(); }
+    v.remove(); });
+}
+
+/* ---------- seed (Guangzhou, from what was given) ---------- */
+function seedGZ() {
+  const T = uid(), cash = uid(), wise = uid(), ali = uid();
+  const at = s => new Date(s).toISOString();
+  put('trips', {id:T, name:'广州', currency:'CNY', symbol:'¥', start_date:'2026-12-13', end_date:'2026-12-23', mode:'wallet'});
+  put('wallets', {id:cash, trip_id:T, name:'现金', sub:null, kind:'cash', color:'#c9b48a', rate:null, show_rm:false, sort:0});
+  put('wallets', {id:wise, trip_id:T, name:'Wise ·1287', sub:'支付宝扣', kind:'card', color:'#8a9a8c', rate:null, show_rm:true, sort:1});
+  put('wallets', {id:ali, trip_id:T, name:'支付宝余额', sub:null, kind:'ewallet', color:'#8c97a8', rate:0.6192478127, show_rm:true, sort:2});
+  const E = (o) => put('entries', Object.assign({id:uid(), trip_id:T, to_wallet_id:null, category:null, note:null, icon:null, reimburse:false, rm_paid:null, fee:null, photos:[]}, o));
+  E({type:'topup', amount:1.5, wallet_id:wise, title:'开始余额', occurred_at:at('2026-12-11T09:00:00+08:00')});
+  E({type:'topup', amount:300, wallet_id:wise, title:'换钱', rm_paid:188.57, fee:1.16, occurred_at:at('2026-12-11T09:30:00+08:00')});
+  E({type:'expense', amount:300, wallet_id:wise, category:'fun', title:'永庆坊拍照', note:'订金', icon:'ti-camera', occurred_at:at('2026-12-11T10:00:00+08:00')});
+  E({type:'topup', amount:1584.37, wallet_id:ali, title:'开始余额', occurred_at:at('2026-12-13T21:30:00+08:00')});
+  E({type:'expense', amount:38, wallet_id:ali, category:'food', title:'面', occurred_at:at('2026-12-14T01:00:00+08:00')});
+  E({type:'expense', amount:9.9, wallet_id:ali, category:'shopping', title:'PDD', occurred_at:at('2026-12-14T01:20:00+08:00')});
+  E({type:'expense', amount:18.7, wallet_id:ali, category:'shopping', title:'PDD', occurred_at:at('2026-12-14T01:40:00+08:00')});
+  E({type:'expense', amount:27, wallet_id:ali, category:'food', title:'土豆和羊肉串', occurred_at:at('2026-12-14T02:00:00+08:00')});
+  E({type:'income', amount:32.5, wallet_id:ali, category:'food', title:'Baeny 还钱', reimburse:true, occurred_at:at('2026-12-14T02:10:00+08:00')});
+  st.tripId = T; st.lastWallet[T] = ali; saveDev(); go('home');
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-act]');
+  if (!b) { if (st.menu && !ev.target.closest('.menu')) { st.menu = false; render(); } return; }
+  const a = b.dataset.act, d = b.dataset;
+  if (a !== 'menu' && a !== 'pickTrip' && st.menu && !b.closest('.menu')) { st.menu = false; }
+  switch (a) {
+    case 'menu': st.menu = !st.menu; render(); break;
+    case 'pickTrip': st.tripId = d.id; st.menu = false; saveDev(); go('home'); break;
+    case 'go': if (d.v === 'search') { st.q = ''; st.qcat = ''; } go(d.v); if (d.v === 'search') setTimeout(() => $('#q') && $('#q').focus(), 50); break;
+    case 'eye': st.hide = !st.hide; saveDev(); render(); break;
+    case 'list': st.list = d.v; saveDev(); render(); break;
+    case 'new': openEntry(null); break;
+    case 'edit': openEntry(d.id); break;
+    case 'close': closeSheet(); break;
+    case 'fType': readSheet(); F.type = d.v; if (d.v === 'income' && !F.category) F.category = 'food'; if (d.v === 'transfer') { const ws = walletsOf(F.trip_id); if (!F.to_wallet_id || F.to_wallet_id === F.wallet_id) F.to_wallet_id = (ws.find(w => w.id !== F.wallet_id) || {}).id || null; } renderSheet(); break;
+    case 'fWallet': readSheet(); F[d.k] = d.id; if (d.k === 'wallet_id' && F.to_wallet_id === d.id) { const ws = walletsOf(F.trip_id); F.to_wallet_id = (ws.find(w => w.id !== d.id) || {}).id || null; } renderSheet(); break;
+    case 'fCat': readSheet(); F.category = d.v; renderSheet(); break;
+    case 'reimb': readSheet(); F.reimburse = !F.reimburse; renderSheet(); break;
+    case 'quick': { readSheet(); const q = prefs().quick[+d.i]; F.title = q.name; F.category = q.cat; F.icon = q.icon || null; renderSheet(); setTimeout(() => $('#fAmt') && $('#fAmt').focus(), 30); break; }
+    case 'phrase': { readSheet(); const x = prefs().phrases[+d.i]; F.note = F.note ? F.note.replace(/\s+$/, '') + ' · ' + x : x; renderSheet(); break; }
+    case 'pickIcon': readSheet(); F.pick = !F.pick; renderSheet(); break;
+    case 'setIcon': readSheet(); F.icon = d.v || null; F.pick = false; renderSheet(); break;
+    case 'viewPhoto': readSheet(); showViewer(+d.i); break;
+    case 'fSave': saveEntry(); break;
+    case 'fDel': if (!F.delArm) { readSheet(); F.delArm = true; renderSheet(); } else { const id = F.id; (F._origPhotos || []).forEach(removePhotoFile); del('entries', id); closeSheet(); toast('已删除'); } break;
+    case 'qcat': st.qcat = d.v; render(); break;
+    case 'qall': st.qall = d.v === '1'; render(); break;
+    case 'newTrip': openTripEditor(null); break;
+    case 'editTrip': openTripEditor(d.id); break;
+    case 'tMode': readTripForm(); st.editTrip.mode = d.v; render(); break;
+    case 'wAdd': readTripForm(); { const f = st.editTrip; f.wallets.push({id:uid(), name:'', sub:'', kind:'ewallet', color:WCOLORS[f.wallets.length % WCOLORS.length], rate:'', show_rm:true, _new:true, open:'', openRM:''}); } render(); break;
+    case 'wDel': { readTripForm(); const f = st.editTrip, w = f.wallets[+d.i];
+      if (db.entries.some(e => e.wallet_id === w.id || e.to_wallet_id === w.id)) { toast('这个钱包已经有账目，不能删'); break; }
+      f.wallets.splice(+d.i, 1); render(); break; }
+    case 'wKind': readTripForm(); st.editTrip.wallets[+d.i].kind = d.v; render(); break;
+    case 'wColor': { readTripForm(); const w = st.editTrip.wallets[+d.i]; w.color = WCOLORS[(WCOLORS.indexOf(w.color) + 1) % WCOLORS.length]; render(); break; }
+    case 'tSave': saveTrip(); break;
+    case 'tDelete': { const f = st.editTrip; if (!f.delArm) { readTripForm(); f.delArm = true; render(); break; }
+      for (const e of entriesOf(f.id)) (e.photos || []).forEach(removePhotoFile);
+      del('trips', f.id); st.editTrip = null; st.tripId = null; ensureTrip(); go('trips'); toast('已删除'); break; }
+    case 'seed': seedGZ(); break;
+    case 'qNewCat': st.qNewCat = d.v; { const n = $('#qName') ? $('#qName').value : ''; render(); if ($('#qName')) $('#qName').value = n; } break;
+    case 'qAdd': { const n = ($('#qName').value || '').trim(); if (!n) { toast('写一个名称'); break; } const p = prefs(); const cat = st.qNewCat || 'food'; const ic = autoIcon({type:'expense', title:n, category:cat}).i; setPrefs({...db.prefs, quick:[...p.quick, {name:n, cat, icon:ic}], phrases:p.phrases}); render(); toast('已加'); break; }
+    case 'qDel': { const p = prefs(); const q = p.quick.slice(); q.splice(+d.i, 1); setPrefs({...db.prefs, quick:q, phrases:p.phrases}); render(); break; }
+    case 'phrSave': { const p = prefs(); const list = $('#phr').value.split('\n').map(s => s.trim()).filter(Boolean); setPrefs({...db.prefs, quick:p.quick, phrases:list}); toast('已保存'); break; }
+    case 'saveImg': saveImg(); break;
+    case 'logout': await sb.auth.signOut(); break;
+    case 'toggleSignup': st.signup = !st.signup; render(); break;
+  }
+});
+document.addEventListener('input', ev => {
+  const id = ev.target.id;
+  if (id === 'q') { st.q = ev.target.value; renderResults(); return; }
+  if (F && (id === 'fAmt' || id === 'fRM' || id === 'fFee')) { readSheet(); const h = $('#fHint'); if (h) h.textContent = hintText(); if (id === 'fAmt') ev.target.style.width = Math.max(1.2, (ev.target.value || '0').length * .62 + .3) + 'em'; }
+  if (id === 'tCur' || (ev.target.dataset && ev.target.dataset.w === 'rate')) { /* re-render on change instead */ }
+});
+document.addEventListener('change', async ev => {
+  const el = ev.target;
+  if (el.id === 'tCur') { readTripForm(); render(); return; }
+  if (el.dataset && el.dataset.w === 'rate') { readTripForm(); render(); return; }
+  if (el.id === 'fPhoto' && F) {
+    readSheet(); const files = [...el.files]; el.value = ''; if (!files.length) return;
+    toast('图片处理中…');
+    for (const f of files) { try { F.photos.push(await addPhoto(f, F.id)); } catch (e) { toast(e.message || '图片上传失败'); } }
+    if (F) renderSheet();
+  }
+});
+document.addEventListener('submit', async ev => {
+  if (ev.target.id !== 'loginForm') return;
+  ev.preventDefault();
+  const email = $('#lEmail').value.trim(), pass = $('#lPass').value, err = $('#lErr');
+  err.textContent = '';
+  try {
+    if (st.signup) {
+      const {data, error} = await sb.auth.signUp({email, password:pass});
+      if (error) throw error;
+      if (!data.session) { err.textContent = '注册好了，去邮箱点确认链接，然后回来登入'; st.signup = false; }
+    } else {
+      const {error} = await sb.auth.signInWithPassword({email, password:pass});
+      if (error) throw error;
+    }
+  } catch (e) { err.textContent = /Invalid login/i.test(e.message) ? 'Email 或密码不对' : /confirm/i.test(e.message) ? '还没确认邮箱，去邮箱点确认链接' : (e.message || '登入失败'); }
+});
+window.addEventListener('popstate', () => { if (F) closeSheet(); });
+
+/* ---------- boot ---------- */
+function boot() { loadCache(); ensureTrip(); st.view = db.trips.length ? 'home' : 'trips'; render(); if (REMOTE && user) pull(); }
+async function start() {
+  if (REMOTE) {
+    sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {auth:{persistSession:true, autoRefreshToken:true}});
+    try { const {data} = await sb.auth.getSession(); user = data.session ? data.session.user : null; } catch (e) { user = null; }
+    sb.auth.onAuthStateChange((evt, s) => { const nu = s ? s.user : null; if ((nu && nu.id) !== (user && user.id)) { user = nu; boot(); } });
+  }
+  boot();
+}
+start();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
