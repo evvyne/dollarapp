@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>$</title>
 <meta name="theme-color" content="#A87B7F">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,8 +17,8 @@
 :root{--rose:#A87B7F;--rose-d:#94696d;--rose-l:#f3e9ea;--rose-t:#7d575b;--on:#fff;--on2:#f6e8e9;--bg:#faf8f7;--card:#fff;--ink:#1f1b1b;--sub:#6f6a69;--mut:#9f9897;--line:rgba(0,0,0,.08);--line2:rgba(0,0,0,.18);--font:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Segoe UI",sans-serif}
 @media (prefers-color-scheme:dark){:root{--bg:#141213;--card:#1e1b1c;--ink:#f1ecea;--sub:#b0a8a6;--mut:#7f7876;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.2);--rose-l:#3a2c2e;--rose-t:#e6c8cb}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html,body{touch-action:manipulation;margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font)}
 body{overflow-x:hidden}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 input,textarea,select{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:0;outline:0;width:100%}
