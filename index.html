@@ -80,7 +80,8 @@ input::placeholder,textarea::placeholder{color:var(--mut)}
 textarea{resize:none;min-height:64px;line-height:1.5}
 .amtin{display:flex;align-items:baseline;justify-content:center;gap:4px;margin:10px 0 2px}
 .amtin span{font-size:30px;font-weight:500;color:var(--sub)}
-.amtin input{font-size:46px;font-weight:500;text-align:left;max-width:75%;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.amtin input:focus,.amtin input:focus-visible{outline:none}
+.amtin input{padding:0;-webkit-appearance:none;border-radius:0;min-width:.8em;font-size:46px;font-weight:500;text-align:left;max-width:75%;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .hint{text-align:center;font-size:13px;color:var(--mut);min-height:20px}
 .sheet{position:fixed;inset:0;background:var(--bg);z-index:20;overflow-y:auto;-webkit-overflow-scrolling:touch;transform:translateY(102%);transition:transform .25s ease;visibility:hidden}
 .sheet.open{transform:none;visibility:visible}
@@ -694,7 +695,7 @@ function renderSheet() {
   <button class="ib" data-act="pickIcon" aria-label="Change icon" style="margin-right:-8px">${tp === 'topup' || tp === 'transfer' ? '' : (cur.letter ? `<span class="ic letter">${esc(cur.letter)}</span>` : `<span class="ic"><i class="ti ${esc(cur.i)}" aria-hidden="true"></i></span>`)}</button></div>
   ${F.pick ? `<div class="box" style="margin-top:6px"><div class="grid">${ICONS.map(i => `<button class="${F.icon === i ? 'on' : ''}" data-act="setIcon" data-v="${i}" aria-label="${i}"><i class="ti ${i}" aria-hidden="true"></i></button>`).join('')}</div><button class="link" data-act="setIcon" data-v="" style="margin-top:6px">Auto icon</button></div>` : ''}
   <div class="seg">${[['expense','Expense'],['income','Income'],['topup','Exchange'],['transfer','Transfer']].map(([k, n]) => `<button data-act="fType" data-v="${k}" class="${tp === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-  <div class="amtin"><span>${tp === 'income' || tp === 'topup' ? '+' : ''}${esc(c.s)}</span><input id="fAmt" inputmode="decimal" placeholder="0" value="${esc(F.amountS)}" aria-label="Amount" style="width:${Math.max(1.2, (F.amountS || '0').length * .62 + .3)}em"></div>
+  <div class="amtin"><span>${tp === 'income' || tp === 'topup' ? '+' : ''}${esc(c.s)}</span><input id="fAmt" inputmode="decimal" placeholder="0" value="${esc(F.amountS)}" aria-label="Amount"></div>
   <div class="hint num" id="fHint">${esc(hintText())}</div>
   ${tp === 'expense' && p.quick.length ? `<div class="fl">Quick add</div><div class="chips">${p.quick.map((q, i) => `<button class="chip" data-act="quick" data-i="${i}"><i class="ti ${esc(q.icon || catOf(q.cat).i)}" style="font-size:14px" aria-hidden="true"></i>${esc(q.name)}</button>`).join('')}</div>` : ''}
   ${tp === 'transfer' ? `<div class="fl">From</div><div class="chips">${wchips('wallet_id', F.wallet_id)}</div><div class="fl">To</div><div class="chips">${wchips('to_wallet_id', F.to_wallet_id, F.wallet_id)}</div>`
@@ -715,7 +716,14 @@ function renderSheet() {
   <button class="btn" data-act="fSave">Save</button>
   ${F.isNew ? '' : `<button class="btn danger" data-act="fDel">${F.delArm ? 'Tap again to delete' : 'Delete'}</button>`}
   </div>`;
-  hydratePhotos($('#sheet'));
+  hydratePhotos($('#sheet')); fitAmt($('#fAmt'));
+}
+const _mc = document.createElement('canvas').getContext('2d');
+function fitAmt(el) {
+  if (!el) return; const cs = getComputedStyle(el);
+  _mc.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const w = _mc.measureText(el.value || el.placeholder || '0').width;
+  el.style.width = Math.ceil(w + parseFloat(cs.fontSize) * .25) + 'px';
 }
 function readSheet() {
   if (!F) return; const v = id => { const el = $('#' + id); return el ? el.value : undefined; };
@@ -825,7 +833,7 @@ document.addEventListener('click', async ev => {
 document.addEventListener('input', ev => {
   const id = ev.target.id;
   if (id === 'q') { st.q = ev.target.value; renderResults(); return; }
-  if (F && (id === 'fAmt' || id === 'fRM' || id === 'fFee')) { readSheet(); const h = $('#fHint'); if (h) h.textContent = hintText(); if (id === 'fAmt') ev.target.style.width = Math.max(1.2, (ev.target.value || '0').length * .62 + .3) + 'em'; }
+  if (F && (id === 'fAmt' || id === 'fRM' || id === 'fFee')) { readSheet(); const h = $('#fHint'); if (h) h.textContent = hintText(); if (id === 'fAmt') fitAmt(ev.target); }
   if (id === 'tCur' || (ev.target.dataset && ev.target.dataset.w === 'rate')) { /* re-render on change instead */ }
 });
 document.addEventListener('change', async ev => {
