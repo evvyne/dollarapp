@@ -211,9 +211,11 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 const COLS = {
   trips:['id','name','currency','symbol','start_date','end_date','mode','created_at','updated_at'],
   wallets:['id','trip_id','name','sub','kind','color','rate','show_rm','sort','created_at','updated_at'],
-  entries:['id','trip_id','type','amount','wallet_id','to_wallet_id','category','title','note','icon','occurred_at','reimburse','rm_paid','fee','photos','created_at','updated_at']
+  entries:['id','trip_id','type','amount','wallet_id','to_wallet_id','category','title','note','icon','occurred_at','reimburse','rm_paid','fee','photos','person','owed_amount','link_id','created_at','updated_at']
 };
-function clean(t, row) { const o = {}; for (const k of COLS[t]) if (row[k] !== undefined) o[k] = row[k]; return o; }
+let schemaV2 = (() => { try { return localStorage.getItem(LSK + '.v2') === '1'; } catch (e) { return false; } })();
+const V2 = ['person','owed_amount','link_id'];
+function clean(t, row) { const o = {}; for (const k of COLS[t]) { if (row[k] === undefined) continue; if (t === 'entries' && !schemaV2 && V2.includes(k) && row[k] == null) continue; o[k] = row[k]; } return o; }
 function put(t, row) {
   row.updated_at = nowISO(); if (!row.created_at) row.created_at = row.updated_at;
   const a = db[t]; const i = a.findIndex(x => x.id === row.id); if (i >= 0) a[i] = row; else a.push(row);
@@ -230,7 +232,8 @@ function setPrefs(p) { db.prefs = p; if (REMOTE) outbox.push({op:'prefs', data:p
 const prefs = () => ({quick: db.prefs.quick || DEF_QUICK, phrases: db.prefs.phrases || DEF_PHRASES});
 
 let flushing = false;
-const permanent = e => !!(e && e.code && /^[0-9A-Z]{5}$/.test(String(e.code)));
+const schemaErr = e => !!(e && (e.code === 'PGRST204' || e.code === '42703'));
+const permanent = e => !!(e && e.code && !schemaErr(e) && /^[0-9A-Z]{5}$/.test(String(e.code)));
 async function flush() {
   if (!REMOTE || !user || flushing) return;
   if (!navigator.onLine) { syncUI(); return; }
@@ -245,6 +248,7 @@ async function flush() {
       outbox.shift(); saveCache();
     } catch (e) {
       console.warn('sync', e);
+      if (schemaErr(e)) toast('Supabase needs the new SQL. Run it, then reopen the app.');
       if (permanent(e)) { outbox.shift(); saveCache(); toast('A change failed to sync: ' + (e.message || e.code)); }
       else break;
     }
@@ -253,7 +257,7 @@ async function flush() {
 }
 function syncUI() { const d = $('#sync'); if (d) d.style.visibility = outbox.length ? 'visible' : 'hidden'; const s = $('#syncText'); if (s) s.textContent = syncLabel(); }
 const syncLabel = () => !REMOTE ? 'Local mode: data is only on this phone' : outbox.length ? `${outbox.length} change${outbox.length === 1 ? '' : 's'} waiting to upload${navigator.onLine ? '' : ' (offline)'}` : 'Synced';
-const N = r => { for (const k of ['amount','rate','rm_paid','fee','sort']) if (r[k] != null) r[k] = Number(r[k]); if (r.photos == null) r.photos = []; return r; };
+const N = r => { for (const k of ['amount','rate','rm_paid','fee','sort','owed_amount']) if (r[k] != null) r[k] = Number(r[k]); if (r.photos == null) r.photos = []; return r; };
 async function pullAll(table) {
   let all = [], from = 0;
   for (;;) { const {data, error} = await sb.from(table).select('*').range(from, from + 999); if (error) throw error; all = all.concat(data); if (data.length < 1000) break; from += 1000; }
@@ -265,6 +269,7 @@ async function pull() {
   try {
     const [t, w, e, p] = await Promise.all([pullAll('trips'), pullAll('wallets'), pullAll('entries'), sb.from('prefs').select('*').maybeSingle()]);
     if (outbox.length) return;
+    if (e.length && 'person' in e[0] && !schemaV2) { schemaV2 = true; try { localStorage.setItem(LSK + '.v2', '1'); } catch (x) {} }
     db = {trips:t, wallets:w.map(N), entries:e.map(N), prefs:(p.data && p.data.data) || {}};
     saveCache(); ensureTrip(); if (!$('#sheet').classList.contains('open')) render();
   } catch (err) { console.warn('pull', err); }
@@ -352,6 +357,24 @@ function tripStats(t) {
   }
   return {ents, ws, wst, bal:r2(bal), spent:r2(spent), reimb:r2(reimb), net:r2(spent - reimb), recv:r2(recv), fundIn:r2(fundIn), rmSpent:r2(rmSpent), noRate};
 }
+function people() { const m = new Map(); for (const e of [...db.entries].sort(byTime)) if (e.person && !m.has(e.person)) m.set(e.person, 1); return [...m.keys()]; }
+function debtStats(t) {
+  const ents = entriesOf(t.id); const owed = {}, iowe = {};
+  const O = k => owed[k] ||= {items:[], paid:[], owed:0, back:0};
+  for (const e of ents) {
+    if (e.type === 'expense' && e.person && Number(e.owed_amount) > 0) { const o = O(e.person); o.items.push(e); o.owed += +e.owed_amount; }
+    else if (e.type === 'income' && e.reimburse && e.person) { const o = O(e.person); o.paid.push(e); o.back += +e.amount; }
+    else if (e.type === 'debt') {
+      const paid = r2(ents.filter(x => x.link_id === e.id && x.type === 'expense').reduce((n, x) => n + +x.amount, 0));
+      const left = r2(Math.max(0, +e.amount - paid));
+      const o = iowe[e.person || '?'] ||= {items:[], left:0}; o.items.push({e, paid, left}); o.left = r2(o.left + left);
+    }
+  }
+  let owedTot = 0, ioweTot = 0;
+  for (const k in owed) { owed[k].left = r2(Math.max(0, owed[k].owed - owed[k].back)); owedTot += owed[k].left; }
+  for (const k in iowe) ioweTot += iowe[k].left;
+  return {owed, iowe, owedTot:r2(owedTot), ioweTot:r2(ioweTot)};
+}
 function tripStatus(t) { const d = todayStr(); if (t.start_date && d < t.start_date) return 'up'; if (t.end_date && d > t.end_date) return 'past'; return 'now'; }
 function daysLeft(t) { if (!t.end_date) return null; const d = todayStr(); const from = (t.start_date && d < t.start_date) ? t.start_date : d; const n = dayDiff(from, t.end_date) + 1; return n > 0 ? n : null; }
 function tripDays(t) { return (t.start_date && t.end_date) ? dayDiff(t.start_date, t.end_date) + 1 : null; }
@@ -382,7 +405,9 @@ function rowHTML(e, t, withDate) {
   if (e.type === 'transfer') bits.push(esc(wName(e.wallet_id)) + ' → ' + esc(wName(e.to_wallet_id)));
   else bits.push(wDot(e.wallet_id) + esc(wName(e.wallet_id)));
   if (e.type === 'expense' || (e.type === 'income' && e.category)) bits.push(esc(catOf(e.category).n));
-  if (e.reimburse) bits.push('Paid back');
+  if (e.reimburse) bits.push(e.person ? esc(e.person) + ' paid back' : 'Paid back');
+  if (e.type === 'expense' && e.person && +e.owed_amount > 0) bits.push(`${esc(e.person)} owes ${money(+e.owed_amount, t)}`);
+  if (e.type === 'expense' && e.link_id) bits.push(`Paid ${esc(e.person || '')} back`);
   if (e.note) bits.push(esc(e.note));
   const cam = (e.photos && e.photos.length) ? ' <i class="ti ti-photo" style="font-size:13px;color:var(--mut)" aria-hidden="true"></i>' : '';
   let cls = '', amt;
@@ -404,7 +429,7 @@ function render() {
   const app = $('#app');
   if (REMOTE && !user) { app.innerHTML = loginView(); return; }
   if (!db.trips.length && st.view !== 'tripEdit' && st.view !== 'settings') st.view = 'trips';
-  const v = {home:homeView, trips:tripsView, tripEdit:tripEditView, search:searchView, summary:summaryView, settings:settingsView}[st.view] || homeView;
+  const v = {home:homeView, trips:tripsView, tripEdit:tripEditView, search:searchView, summary:summaryView, settings:settingsView, debts:debtsView}[st.view] || homeView;
   app.innerHTML = v();
   if (st.view === 'search') renderResults();
   hydratePhotos(app); syncUI();
@@ -444,7 +469,8 @@ function homeView() {
   const pct = s.fundIn > 0 ? Math.max(0, Math.min(100, s.bal / s.fundIn * 100)) : 0;
   const fixedBits = fixed ? `<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div><div class="wr" style="padding:0;font-size:12px"><span class="num">Spent ${money(s.net, t)}</span><span class="num">of ${money(s.fundIn, t)}</span></div>` : '';
   const perDay = (fixed && left) ? `<div class="box" style="display:flex;justify-content:space-between;align-items:baseline;margin-top:10px"><span class="sub">${left} day${left === 1 ? '' : 's'} left · per day</span><span class="num" style="font-size:20px;font-weight:500">${money(s.bal / left, t)}</span></div>` : '';
-  const ents = s.ents.slice().sort(byTime);
+  const ents = s.ents.filter(e => e.type !== 'debt').sort(byTime);
+  const D = debtStats(t);
   let list = '';
   if (!ents.length) list = `<div class="empty">No records yet<br><span class="lb">Tap + below to add one</span></div>`;
   else if (st.list === 'day') {
@@ -464,6 +490,7 @@ function homeView() {
   </div>
   ${perDay}
   <div class="line"><span>Spent${s.reimb ? ' (after paybacks)' : ''} <span class="num" style="color:var(--ink)">${money(s.net, t)}</span></span><button class="link" data-act="go" data-v="summary">Summary<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
+  <button class="box" data-act="go" data-v="debts" style="display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:10px;min-height:48px"><span class="sub">Owed to me <b class="num" style="font-weight:500;color:var(--rose)">${money(D.owedTot, t)}</b> · I owe <b class="num" style="font-weight:500;color:var(--ink)">${money(D.ioweTot, t)}</b></span><i class="ti ti-chevron-right" style="color:var(--mut)" aria-hidden="true"></i></button>
   ${s.recv ? `<div class="line" style="padding-top:0"><span>Received <span class="num" style="color:var(--rose)">${money(s.recv, t, {sign:true})}</span></span></div>` : ''}
   <div class="seg"><button data-act="list" data-v="latest" class="${st.list === 'latest' ? 'on' : ''}">Latest</button><button data-act="list" data-v="day" class="${st.list === 'day' ? 'on' : ''}">By day</button></div>
   <div>${list}</div>
@@ -552,6 +579,71 @@ function saveTrip() {
   });
   for (const w of walletsOf(f.id)) if (!keep.has(w.id)) del('wallets', w.id);
   st.tripId = f.id; saveDev(); st.editTrip = null; go('home');
+}
+
+/* ----- debts ----- */
+function payPanel(key, left, t) {
+  const ws = walletsOf(t.id);
+  if (!ws.some(w => w.id === st.payWallet)) st.payWallet = (ws.find(w => w.id === st.lastWallet[t.id]) || ws[ws.length - 1] || {}).id;
+  const isIn = key.startsWith('o:');
+  return `<div style="background:var(--rose-l);border-radius:14px;padding:12px;margin-top:8px">
+    <div class="lb" style="color:var(--rose-t)">${isIn ? 'Received into' : 'Paid with'}</div>
+    <div class="chips" style="margin-top:6px">${ws.map(w => `<button class="chip${st.payWallet === w.id ? ' on' : ''}" style="${st.payWallet === w.id ? '' : 'background:var(--card)'}" data-act="payW" data-id="${esc(w.id)}"><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}</button>`).join('')}</div>
+    <div class="lb" style="color:var(--rose-t);margin-top:10px">Amount</div>
+    <div class="fld" style="display:flex;align-items:baseline;gap:4px"><span class="sub">${esc(curOf(t).s)}</span><input id="payAmt" inputmode="decimal" value="${esc(fmtN(left, curOf(t).d).replace(/,/g, ''))}"></div>
+    <div class="cols" style="margin-top:10px"><button class="btn" data-act="payGo" data-k="${esc(key)}" style="padding:11px;min-height:44px">Confirm</button><button class="btn ghost" data-act="payCancel" style="padding:11px;min-height:44px;margin:0">Cancel</button></div>
+    <div class="lb" style="margin-top:8px;color:var(--rose-t)">${isIn ? 'Adds this to the wallet and takes it off "Spent".' : 'Takes this from the wallet and adds it to "Spent".'}</div>
+  </div>`;
+}
+function debtsView() {
+  const t = trip(); if (!t) return tripsView();
+  const D = debtStats(t), tab = st.debtTab || 'owed', F2 = n => money(n, t, {force:true});
+  const av = n => `<span class="ic letter">${esc(String(n || '?').trim()[0] || '?')}</span>`;
+  const when = e => mdLabel(localDate(e.occurred_at));
+  let body = '';
+  if (tab === 'owed') {
+    const names = Object.keys(D.owed).sort((a, b) => D.owed[b].left - D.owed[a].left);
+    const open = names.filter(n => D.owed[n].left > 0.004), done = names.filter(n => D.owed[n].left <= 0.004);
+    body = open.map(n => { const o = D.owed[n]; const k = 'o:' + n;
+      return `<div class="wcard" style="padding:12px 14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="display:flex;align-items:center;gap:10px">${av(n)}<span style="font-weight:500">${esc(n)}</span></span><span class="num" style="font-weight:500;color:var(--rose)">${F2(o.left)}</span></div>
+        ${o.items.sort(byTime).map(e => `<button class="row" style="padding:8px 0;font-size:13px" data-act="edit" data-id="${esc(e.id)}"><div class="rt"><div class="t">${esc(e.title || catOf(e.category).n)}</div><div class="s">${when(e)}</div></div><span class="num">${F2(+e.owed_amount)}</span></button>`).join('')}
+        ${o.paid.sort(byTime).map(e => `<button class="row" style="padding:8px 0;font-size:13px;color:var(--mut)" data-act="edit" data-id="${esc(e.id)}"><div class="rt"><div class="t">Paid back</div><div class="s">${when(e)}</div></div><span class="num">−${F2(+e.amount)}</span></button>`).join('')}
+        ${st.payOpen === k ? payPanel(k, o.left, t) : `<button class="btn" data-act="payOpen" data-k="${esc(k)}" style="padding:10px;min-height:44px;margin-top:8px">Paid back</button>`}
+      </div>`; }).join('');
+    if (!open.length) body = `<div class="empty">No one owes you on this trip<br><span class="lb">When you pay for someone, turn on "Paid for someone" in the expense.</span></div>`;
+    if (done.length) body += `<div class="sec">Settled</div>` + done.map(n => `<div class="row" style="cursor:default">${av(n)}<div class="rt"><div class="t">${esc(n)}</div><div class="s">All paid back</div></div><span class="num lb">${F2(D.owed[n].owed)}</span></div>`).join('');
+  } else {
+    const names = Object.keys(D.iowe).sort((a, b) => D.iowe[b].left - D.iowe[a].left);
+    const card = n => { const o = D.iowe[n]; const openItems = o.items.filter(x => x.left > 0.004); if (!openItems.length) return '';
+      return `<div class="wcard" style="padding:12px 14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="display:flex;align-items:center;gap:10px">${av(n)}<span style="font-weight:500">${esc(n)}</span></span><span class="num" style="font-weight:500">${F2(o.left)}</span></div>
+        ${openItems.sort((a, b) => byTime(a.e, b.e)).map(x => { const k = 'i:' + x.e.id;
+          return `<div class="row" style="padding:8px 0;font-size:13px;gap:10px"><button data-act="payOpen" data-k="${esc(k)}" aria-label="Mark as paid" style="width:26px;height:26px;border-radius:8px;border:1.5px solid var(--line2);flex:none"></button><button class="rt" data-act="edit" data-id="${esc(x.e.id)}" style="text-align:left"><div class="t">${esc(x.e.title || catOf(x.e.category).n)}</div><div class="s">${when(x.e)}${x.paid > 0 ? ` · paid ${F2(x.paid)}` : ''}</div></button><span class="num">${F2(x.left)}</span></div>${st.payOpen === k ? payPanel(k, x.left, t) : ''}`; }).join('')}
+      </div>`; };
+    body = names.map(card).join('');
+    if (!body) body = `<div class="empty">You don't owe anyone on this trip</div>`;
+    const done = []; for (const n of names) for (const x of D.iowe[n].items) if (x.left <= 0.004) done.push({n, x});
+    if (done.length) body += `<div class="sec">Settled</div>` + done.map(({n, x}) => `<button class="row" data-act="edit" data-id="${esc(x.e.id)}">${av(n)}<div class="rt"><div class="t" style="text-decoration:line-through;color:var(--mut)">${esc(x.e.title || catOf(x.e.category).n)}</div><div class="s">${esc(n)} · ${when(x.e)}</div></div><span class="num lb">${F2(+x.e.amount)}</span></button>`).join('');
+    body += `<div class="spacer"></div><button class="btn ghost" data-act="newDebt"><i class="ti ti-plus" aria-hidden="true"></i> I owe someone</button>`;
+  }
+  return `<div class="wrap">
+  <div class="top"><button class="ib" data-act="go" data-v="home" aria-label="Back" style="margin-left:-12px"><i class="ti ti-arrow-left" aria-hidden="true"></i></button><span style="font-size:15px">Debts · ${esc(t.name)}</span><span style="width:32px"></span></div>
+  <div class="seg"><button data-act="dTab" data-v="owed" class="${tab === 'owed' ? 'on' : ''}">Owed to me ${F2(D.owedTot)}</button><button data-act="dTab" data-v="iowe" class="${tab === 'iowe' ? 'on' : ''}">I owe ${F2(D.ioweTot)}</button></div>
+  <div style="margin-top:12px">${body}</div>
+  </div>`;
+}
+function payGo(key) {
+  const t = trip(); const a = pnum($('#payAmt') && $('#payAmt').value); if (!a || a <= 0) return toast('Enter an amount');
+  if (!st.payWallet) return toast('Pick a wallet');
+  if (key.startsWith('o:')) {
+    const name = key.slice(2); const o = debtStats(t).owed[name]; const last = o && o.items.slice().sort(byTime)[0];
+    put('entries', {id:uid(), trip_id:t.id, type:'income', amount:r2(a), wallet_id:st.payWallet, to_wallet_id:null, category:(last && last.category) || 'other', title:`${name} paid back`, note:null, icon:null, occurred_at:nowISO(), reimburse:true, rm_paid:null, fee:null, photos:[], person:name, owed_amount:null, link_id:null});
+  } else {
+    const d = db.entries.find(e => e.id === key.slice(2)); if (!d) return;
+    put('entries', {id:uid(), trip_id:t.id, type:'expense', amount:r2(a), wallet_id:st.payWallet, to_wallet_id:null, category:d.category || 'other', title:d.title || `Paid ${d.person}`, note:d.note || null, icon:d.icon || null, occurred_at:nowISO(), reimburse:false, rm_paid:null, fee:null, photos:[], person:d.person, owed_amount:null, link_id:d.id});
+  }
+  st.lastWallet[t.id] = st.payWallet; saveDev(); st.payOpen = null; render(); toast('Saved');
 }
 
 /* ----- search ----- */
@@ -708,15 +800,15 @@ function settingsView() {
 
 /* ---------- entry sheet ---------- */
 let F = null;
-function openEntry(id) {
+function openEntry(id, kind) {
   const t = trip(); if (!t) return;
   const ws = walletsOf(t.id);
   if (!ws.length) return toast('Add a wallet to this trip first');
   if (id) { const e = db.entries.find(x => x.id === id); if (!e) return;
-    F = {...e, photos:[...(e.photos || [])], amountS:fmtN(e.amount, curOf(trip()).d).replace(/,/g, ''), rmS:e.rm_paid != null ? String(e.rm_paid) : '', feeS:e.fee != null ? String(e.fee) : '', when:toLocalInput(e.occurred_at), isNew:false, delArm:false, pick:false};
+    F = {...e, oweOn:!!(e.type === 'expense' && e.person && +e.owed_amount > 0), owedMode:(+e.owed_amount && Math.abs(+e.owed_amount - +e.amount) < 0.005) ? 'all' : (+e.owed_amount && Math.abs(+e.owed_amount * 2 - +e.amount) < 0.01) ? 'half' : 'custom', owedS:e.owed_amount != null ? String(e.owed_amount) : '', photos:[...(e.photos || [])], amountS:fmtN(e.amount, curOf(trip()).d).replace(/,/g, ''), rmS:e.rm_paid != null ? String(e.rm_paid) : '', feeS:e.fee != null ? String(e.fee) : '', when:toLocalInput(e.occurred_at), isNew:false, delArm:false, pick:false};
   } else {
     const lw = st.lastWallet[t.id]; const w = ws.find(x => x.id === lw) || ws[ws.length - 1];
-    F = {id:uid(), trip_id:t.id, type:'expense', amountS:'', wallet_id:w.id, to_wallet_id:(ws.find(x => x.id !== w.id) || {}).id || null, category:'food', title:'', note:'', icon:null, reimburse:false, rmS:'', feeS:'', photos:[], when:toLocalInput(nowISO()), isNew:true, delArm:false, pick:false};
+    F = {id:uid(), trip_id:t.id, type:kind || 'expense', person:null, owed_amount:null, link_id:null, oweOn:false, owedMode:'half', owedS:'', amountS:'', wallet_id:w.id, to_wallet_id:(ws.find(x => x.id !== w.id) || {}).id || null, category:'food', title:'', note:'', icon:null, reimburse:false, rmS:'', feeS:'', photos:[], when:toLocalInput(nowISO()), isNew:true, delArm:false, pick:false};
   }
   F._origPhotos = [...F.photos];
   lockPage(); renderSheet(); const sh = $('#sheet'); sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false'); sh.scrollTop = 0;
@@ -744,21 +836,29 @@ function renderSheet() {
   const cur = autoIcon({...F, amount:0});
   const tp = F.type;
   const keepY = window.scrollY;
-  const showCat = tp === 'expense' || tp === 'income';
+  const showCat = tp === 'expense' || tp === 'income' || tp === 'debt';
+  const pp = people(); if (F.person && !pp.includes(F.person)) pp.unshift(F.person);
+  const personChips = `<div class="chips">${pp.map(n => `<button class="chip${F.person === n ? ' on' : ''}" data-act="fPerson" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><div class="fld"><input id="fPerson" placeholder="${pp.length ? 'Someone else' : 'Name'}" value=""></div>`;
+  const aNow = pnum(F.amountS) || 0;
+  const oweBox = (tp === 'expense' && !F.link_id) ? `<button class="sw" data-act="oweTog"><span>Paid for someone<span class="lb" style="display:block">They'll pay you back</span></span><span class="tg${F.oweOn ? ' on' : ''}"></span></button>
+  ${F.oweOn ? `<div style="background:var(--rose-l);border-radius:14px;padding:12px"><div class="lb" style="color:var(--rose-t)">Who</div><div style="margin-top:6px">${personChips}</div>
+  <div class="lb" style="color:var(--rose-t);margin-top:10px">How much they owe</div><div class="chips" style="margin-top:6px">${[['all', 'All ' + money(aNow, t, {force:true})], ['half', 'Half ' + money(r2(aNow / 2), t, {force:true})], ['custom', 'Other']].map(([k, n]) => `<button class="chip${F.owedMode === k ? ' on' : ''}" data-act="owedMode" data-v="${k}">${n}</button>`).join('')}</div>
+  ${F.owedMode === 'custom' ? `<div class="fld"><input id="fOwed" inputmode="decimal" value="${esc(F.owedS)}" placeholder="Amount they owe"></div>` : ''}</div>` : ''}` : '';
   $('#sheet').innerHTML = `<div class="wrap" style="padding-bottom:calc(30px + env(safe-area-inset-bottom))">
   <div class="top"><button class="ib" data-act="close" aria-label="Close" style="margin-left:-12px"><i class="ti ti-x" aria-hidden="true"></i></button><span style="font-size:15px;color:var(--sub)">${F.isNew ? 'New' : 'Edit'}</span>
   <button class="ib" data-act="pickIcon" aria-label="Change icon" style="margin-right:-8px">${tp === 'topup' || tp === 'transfer' ? '' : (cur.letter ? `<span class="ic letter">${esc(cur.letter)}</span>` : `<span class="ic"><i class="ti ${esc(cur.i)}" aria-hidden="true"></i></span>`)}</button></div>
   ${F.pick ? `<div class="box" style="margin-top:6px"><div class="grid">${ICONS.map(i => `<button class="${F.icon === i ? 'on' : ''}" data-act="setIcon" data-v="${i}" aria-label="${i}"><i class="ti ${i}" aria-hidden="true"></i></button>`).join('')}</div><button class="link" data-act="setIcon" data-v="" style="margin-top:6px">Auto icon</button></div>` : ''}
-  <div class="seg">${[['expense','Expense'],['income','Income'],['topup','Exchange'],['transfer','Transfer']].map(([k, n]) => `<button data-act="fType" data-v="${k}" class="${tp === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+  ${tp === 'debt' ? `<div style="font-size:20px;margin-top:6px">I owe</div><div class="lb">Just a note for now. Nothing comes out of your wallets until you mark it paid.</div>` : `<div class="seg">${[['expense','Expense'],['income','Income'],['topup','Exchange'],['transfer','Transfer']].map(([k, n]) => `<button data-act="fType" data-v="${k}" class="${tp === k ? 'on' : ''}">${n}</button>`).join('')}</div>`}
   <div class="amtin"><span>${tp === 'income' || tp === 'topup' ? '+' : ''}${esc(c.s)}</span><input id="fAmt" inputmode="decimal" placeholder="0" value="${esc(F.amountS)}" aria-label="Amount"></div>
   <div class="hint num" id="fHint">${esc(hintText())}</div>
   ${tp === 'expense' && p.quick.length ? `<div class="fl">Quick add</div><div class="chips">${p.quick.map((q, i) => `<button class="chip" data-act="quick" data-i="${i}"><i class="ti ${esc(q.icon || catOf(q.cat).i)}" style="font-size:14px" aria-hidden="true"></i>${esc(q.name)}</button>`).join('')}</div>` : ''}
-  ${tp === 'transfer' ? `<div class="fl">From</div><div class="chips">${wchips('wallet_id', F.wallet_id)}</div><div class="fl">To</div><div class="chips">${wchips('to_wallet_id', F.to_wallet_id, F.wallet_id)}</div>`
+  ${tp === 'debt' ? `<div class="fl">To who</div>${personChips}` : tp === 'transfer' ? `<div class="fl">From</div><div class="chips">${wchips('wallet_id', F.wallet_id)}</div><div class="fl">To</div><div class="chips">${wchips('to_wallet_id', F.to_wallet_id, F.wallet_id)}</div>`
     : `<div class="fl">${tp === 'expense' ? 'Paid with' : tp === 'income' ? 'Received into' : 'Into wallet'}</div><div class="chips">${wchips('wallet_id', F.wallet_id)}</div>`}
+  ${oweBox}
   ${tp === 'topup' && showRM(t) ? `<div class="two" style="margin-top:6px"><label class="fld"><span class="lb">RM paid (incl. fee)</span><input id="fRM" inputmode="decimal" value="${esc(F.rmS)}" placeholder="0.00"></label><label class="fld"><span class="lb">Fee RM (optional)</span><input id="fFee" inputmode="decimal" value="${esc(F.feeS)}" placeholder="0.00"></label></div>` : ''}
-  ${tp === 'income' ? `<button class="sw" data-act="reimb"><span>Someone paying me back<span class="lb" style="display:block">Deducted from "Spent"</span></span><span class="tg${F.reimburse ? ' on' : ''}"></span></button>` : ''}
+  ${tp === 'income' ? `<button class="sw" data-act="reimb"><span>Someone paying me back<span class="lb" style="display:block">Deducted from "Spent"</span></span><span class="tg${F.reimburse ? ' on' : ''}"></span></button>${F.reimburse ? `<div class="fl">Who paid you back (optional)</div>${personChips}` : ''}` : ''}
   ${showCat ? `<div class="fl">Category</div><div class="chips">${CATS.map(k => `<button class="chip${F.category === k.k ? ' on' : ''}" data-act="fCat" data-v="${k.k}">${k.n}</button>`).join('')}</div>` : ''}
-  <div class="fl">${tp === 'income' ? 'From / name' : 'Name'}</div>
+  <div class="fl">${tp === 'income' ? 'From / name' : tp === 'debt' ? 'For what' : 'Name'}</div>
   <div class="fld"><input id="fTitle" value="${esc(F.title || '')}" placeholder="${tp === 'income' ? 'e.g. Baeny paid back' : tp === 'topup' ? 'Exchange' : tp === 'transfer' ? 'Transfer' : 'e.g. Noodles'}"></div>
   <div class="fl">Note</div>
   <div class="box"><textarea id="fNote" rows="2" placeholder="What you actually bought…">${esc(F.note || '')}</textarea></div>
@@ -788,20 +888,33 @@ function readSheet() {
   if (v('fWhen') !== undefined) F.when = v('fWhen');
   if (v('fRM') !== undefined) F.rmS = v('fRM');
   if (v('fFee') !== undefined) F.feeS = v('fFee');
+  if (v('fOwed') !== undefined) F.owedS = v('fOwed');
+  const np = v('fPerson'); if (np !== undefined && np.trim()) F.person = np.trim();
 }
 function saveEntry() {
   readSheet(); const t = trip();
   const a = pnum(F.amountS); if (!a || a <= 0) { toast('Enter an amount first'); $('#fAmt') && $('#fAmt').focus(); return; }
   if (F.type === 'transfer' && (!F.to_wallet_id || F.to_wallet_id === F.wallet_id)) return toast('Pick a wallet to transfer to');
   const when = F.when ? new Date(F.when) : new Date();
+  let person = null, owed = null;
+  if (F.type === 'debt') { if (!F.person) return toast('Who do you owe?'); person = F.person; }
+  else if (F.type === 'expense' && F.link_id) person = F.person || null;
+  else if (F.type === 'expense' && F.oweOn) {
+    if (!F.person) return toast('Who is it for?');
+    owed = F.owedMode === 'all' ? r2(a) : F.owedMode === 'half' ? r2(a / 2) : pnum(F.owedS);
+    if (!owed || owed <= 0 || owed > a + 0.004) return toast('Check how much they owe');
+    person = F.person;
+  } else if (F.type === 'income' && F.reimburse) person = F.person || null;
   const row = {id:F.id, trip_id:t.id, type:F.type, amount:r2(a), wallet_id:F.wallet_id, to_wallet_id:F.type === 'transfer' ? F.to_wallet_id : null,
-    category:(F.type === 'expense' || F.type === 'income') ? F.category : null, title:(F.title || '').trim() || null, note:(F.note || '').trim() || null,
+    category:(F.type === 'expense' || F.type === 'income' || F.type === 'debt') ? F.category : null, title:(F.title || '').trim() || null, note:(F.note || '').trim() || null,
     icon:F.icon || null, occurred_at:isNaN(when) ? nowISO() : when.toISOString(), reimburse:F.type === 'income' ? !!F.reimburse : false,
-    rm_paid:F.type === 'topup' ? pnum(F.rmS) : null, fee:F.type === 'topup' ? pnum(F.feeS) : null, photos:F.photos, created_at:F.created_at};
+    rm_paid:F.type === 'topup' ? pnum(F.rmS) : null, fee:F.type === 'topup' ? pnum(F.feeS) : null, photos:F.photos, created_at:F.created_at, person, owed_amount:owed, link_id:F.type === 'expense' ? (F.link_id || null) : null};
+  if (F.type === 'debt') { row.wallet_id = null; row.to_wallet_id = null; }
   if (F.type === 'income' && row.reimburse && !F.category) row.category = 'food';
   for (const p of F._origPhotos) if (!F.photos.includes(p)) removePhotoFile(p);
   put('entries', row);
   if (F.type === 'expense') { st.lastWallet[t.id] = F.wallet_id; saveDev(); }
+  if (F.type === 'debt') st.debtTab = 'iowe';
   closeSheet(); toast('Saved');
 }
 function showViewer(i) {
@@ -853,6 +966,15 @@ document.addEventListener('click', async ev => {
     case 'fWallet': readSheet(); F[d.k] = d.id; if (d.k === 'wallet_id' && F.to_wallet_id === d.id) { const ws = walletsOf(F.trip_id); F.to_wallet_id = (ws.find(w => w.id !== d.id) || {}).id || null; } renderSheet(); break;
     case 'fCat': readSheet(); F.category = d.v; renderSheet(); break;
     case 'reimb': readSheet(); F.reimburse = !F.reimburse; renderSheet(); break;
+    case 'oweTog': readSheet(); F.oweOn = !F.oweOn; renderSheet(); break;
+    case 'owedMode': readSheet(); F.owedMode = d.v; renderSheet(); break;
+    case 'fPerson': readSheet(); F.person = F.person === d.v ? null : d.v; if ($('#fPerson')) $('#fPerson').value = ''; renderSheet(); break;
+    case 'newDebt': openEntry(null, 'debt'); break;
+    case 'dTab': st.debtTab = d.v; st.payOpen = null; render(); break;
+    case 'payOpen': st.payOpen = st.payOpen === d.k ? null : d.k; render(); break;
+    case 'payCancel': st.payOpen = null; render(); break;
+    case 'payW': { const amt = $('#payAmt') ? $('#payAmt').value : null; st.payWallet = d.id; render(); if (amt != null && $('#payAmt')) $('#payAmt').value = amt; break; }
+    case 'payGo': payGo(d.k); break;
     case 'quick': { readSheet(); const q = prefs().quick[+d.i]; F.title = q.name; F.category = q.cat; F.icon = q.icon || null; renderSheet(); setTimeout(() => $('#fAmt') && $('#fAmt').focus(), 30); break; }
     case 'phrase': { readSheet(); const x = prefs().phrases[+d.i]; F.note = F.note ? F.note.replace(/\s+$/, '') + ' · ' + x : x; renderSheet(); break; }
     case 'pickIcon': readSheet(); F.pick = !F.pick; renderSheet(); break;
@@ -897,6 +1019,7 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', async ev => {
   const el = ev.target;
   if (el.id === 'tCur') { readTripForm(); render(); return; }
+  if (el.id === 'fAmt' && F && F.oweOn) { readSheet(); renderSheet(); return; }
   if (el.dataset && el.dataset.w === 'rate') { readTripForm(); render(); return; }
   if (el.id === 'fPhoto' && F) {
     readSheet(); const files = [...el.files]; el.value = ''; if (!files.length) return;
