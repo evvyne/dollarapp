@@ -83,8 +83,9 @@ textarea{resize:none;min-height:64px;line-height:1.5}
 .amtin input:focus,.amtin input:focus-visible{outline:none}
 .amtin input{padding:0;-webkit-appearance:none;border-radius:0;min-width:.8em;font-size:46px;font-weight:500;text-align:left;max-width:75%;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .hint{text-align:center;font-size:13px;color:var(--mut);min-height:20px}
-.sheet{position:fixed;inset:0;background:var(--bg);z-index:20;overflow-y:auto;-webkit-overflow-scrolling:touch;transform:translateY(102%);transition:transform .25s ease;visibility:hidden}
-.sheet.open{transform:none;visibility:visible}
+.sheet{display:none;background:var(--bg);min-height:100vh}
+.sheet.open{display:block}
+body.sheet-on #app{display:none}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap}
 .th{width:64px;height:64px;border-radius:12px;object-fit:cover;background:var(--rose-l);display:block}
 .add{width:64px;height:64px;border-radius:12px;border:1px dashed var(--line2);display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:22px}
@@ -640,6 +641,54 @@ async function saveImg() {
 }
 
 /* ----- settings ----- */
+function catKey(x) {
+  const s = String(x || '').trim().toLowerCase(); if (!s) return 'other';
+  const c = CATS.find(c => c.k === s || c.n.toLowerCase() === s || (c.z || '').split(' ').includes(s)); if (c) return c.k;
+  if (/餐|食|饮|吃/.test(s)) return 'food'; if (/交通|车|出行/.test(s)) return 'transport'; if (/服饰|百货|购|衣/.test(s)) return 'shopping';
+  if (/住|酒店/.test(s)) return 'stay'; if (/玩|娱乐|门票/.test(s)) return 'fun'; return 'other';
+}
+function parseImport(txt) {
+  const out = [], bad = [];
+  String(txt || '').split('\n').forEach((ln, i) => {
+    const L = ln.trim(); if (!L || L.startsWith('#')) return;
+    const p = L.split('|').map(x => x.trim());
+    const d = new Date((p[0] || '').replace(' ', 'T')); const raw = (p[2] || '').replace(/\s/g, '');
+    const a = pnum(raw.replace(/^[+-]/, ''));
+    if (p.length < 3 || isNaN(d) || !a) { bad.push(i + 1); return; }
+    out.push({when:d.toISOString(), title:p[1] || null, amount:r2(a), income:raw.startsWith('+'), cat:catKey(p[3]), note:p[4] || null});
+  });
+  return {out, bad};
+}
+function importHTML() {
+  const t = trip(); if (!t) return '';
+  const ws = walletsOf(t.id); if (!ws.length) return '';
+  if (!ws.some(w => w.id === st.impWallet)) st.impWallet = (ws.find(w => w.id === st.lastWallet[t.id]) || ws[ws.length - 1]).id;
+  return `<div class="sec">Import records into ${esc(t.name)}</div>
+  <div class="lb" style="margin-top:6px;line-height:1.6">One per line: date time | name | amount | category | note. Put + in front of the amount for income.</div>
+  <div class="chips" style="margin-top:8px">${ws.map(w => `<button class="chip${st.impWallet === w.id ? ' on' : ''}" data-act="impW" data-id="${esc(w.id)}"><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}</button>`).join('')}</div>
+  <div class="box" style="margin-top:8px"><textarea id="imp" rows="7" placeholder="2026-12-17 23:19 | 虎头炸 | 23.90 | Food">${esc(st.impText || '')}</textarea></div>
+  <div id="impInfo" class="lb" style="margin-top:6px;white-space:pre-line">${esc(impInfo())}</div>
+  <button class="chip soft" data-act="impGo" style="margin-top:8px"><i class="ti ti-download" aria-hidden="true"></i>Import</button>`;
+}
+function impInfo() {
+  const {out, bad} = parseImport(st.impText); if (!out.length && !bad.length) return '';
+  const t = trip(); const tot = out.reduce((n, x) => n + (x.income ? -x.amount : x.amount), 0);
+  const maybe = out.filter(x => db.entries.some(e => e.trip_id === t.id && Math.abs(e.amount - x.amount) < 0.005 && localDate(e.occurred_at) === localDate(x.when)));
+  return `${out.length} record${out.length === 1 ? '' : 's'} · ${money(tot, t, {force:true})}${bad.length ? ` · can't read line ${bad.join(', ')}` : ''}` +
+    (maybe.length ? `\nMaybe already recorded (same amount, same day): ${maybe.map(x => (x.title || '') + ' ' + money(x.amount, t, {force:true})).join(', ')}` : '');
+}
+function doImport() {
+  const t = trip(); const {out, bad} = parseImport(st.impText);
+  if (!out.length) return toast(bad.length ? `Can't read line ${bad.join(', ')}` : 'Paste some records first');
+  let n = 0, skip = 0;
+  for (const x of out) {
+    const dup = db.entries.some(e => e.trip_id === t.id && Math.abs(e.amount - x.amount) < 0.005 && (e.title || '') === (x.title || '') && Math.abs(ts(e.occurred_at) - ts(x.when)) < 60e3);
+    if (dup) { skip++; continue; }
+    put('entries', {id:uid(), trip_id:t.id, type:x.income ? 'income' : 'expense', amount:x.amount, wallet_id:st.impWallet, to_wallet_id:null, category:x.cat, title:x.title, note:x.note, icon:null, occurred_at:x.when, reimburse:false, rm_paid:null, fee:null, photos:[], created_at:x.when});
+    n++;
+  }
+  st.impText = ''; toast(`Imported ${n}${skip ? ` · skipped ${skip} already there` : ''}`); go('home');
+}
 function settingsView() {
   const p = prefs();
   return `<div class="wrap">
@@ -652,6 +701,7 @@ function settingsView() {
   <div class="sec">Note shortcuts (one per line)</div>
   <div class="box" style="margin-top:8px"><textarea id="phr" rows="6">${esc(p.phrases.join('\n'))}</textarea></div>
   <button class="chip soft" data-act="phrSave" style="margin-top:8px">Save shortcuts</button>
+  ${importHTML()}
   ${REMOTE ? '<div class="spacer"></div><div class="spacer"></div><button class="btn ghost" data-act="logout">Log out</button>' : ''}
   </div>`;
 }
@@ -673,8 +723,8 @@ function openEntry(id) {
   if (F.isNew) setTimeout(() => { const a = $('#fAmt'); if (a) a.focus(); }, 280);
 }
 let lockedY = null;
-function lockPage() { if (lockedY !== null) return; lockedY = window.scrollY; const b = document.body.style; b.position = 'fixed'; b.top = -lockedY + 'px'; b.left = '0'; b.right = '0'; }
-function unlockPage() { if (lockedY === null) return; const y = lockedY; lockedY = null; const b = document.body.style; b.position = ''; b.top = ''; b.left = ''; b.right = ''; window.scrollTo(0, y); }
+function lockPage() { if (lockedY !== null) return; lockedY = window.scrollY; document.body.classList.add('sheet-on'); window.scrollTo(0, 0); }
+function unlockPage() { if (lockedY === null) return; const y = lockedY; lockedY = null; document.body.classList.remove('sheet-on'); window.scrollTo(0, y); }
 function closeSheet() { const sh = $('#sheet'); if (document.activeElement) document.activeElement.blur(); sh.classList.remove('open'); sh.setAttribute('aria-hidden', 'true'); F = null; setTimeout(() => { if (!F) sh.innerHTML = ''; }, 300); render(); unlockPage(); }
 function hintText() {
   const t = trip(); if (!F || !t) return '';
@@ -693,7 +743,7 @@ function renderSheet() {
   const wchips = (key, val, skip) => ws.filter(w => w.id !== skip).map(w => `<button class="chip${val === w.id ? ' on' : ''}" data-act="fWallet" data-k="${key}" data-id="${esc(w.id)}"><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}<span class="num" style="opacity:.7;font-size:12px">${money(s.wst[w.id].bal, t, {force:true})}</span></button>`).join('');
   const cur = autoIcon({...F, amount:0});
   const tp = F.type;
-  const keepY = $('#sheet').scrollTop;
+  const keepY = window.scrollY;
   const showCat = tp === 'expense' || tp === 'income';
   $('#sheet').innerHTML = `<div class="wrap" style="padding-bottom:calc(30px + env(safe-area-inset-bottom))">
   <div class="top"><button class="ib" data-act="close" aria-label="Close" style="margin-left:-12px"><i class="ti ti-x" aria-hidden="true"></i></button><span style="font-size:15px;color:var(--sub)">${F.isNew ? 'New' : 'Edit'}</span>
@@ -721,7 +771,7 @@ function renderSheet() {
   <button class="btn" data-act="fSave">Save</button>
   ${F.isNew ? '' : `<button class="btn danger" data-act="fDel">${F.delArm ? 'Tap again to delete' : 'Delete'}</button>`}
   </div>`;
-  $('#sheet').scrollTop = keepY; hydratePhotos($('#sheet')); fitAmt($('#fAmt'));
+  window.scrollTo(0, keepY); hydratePhotos($('#sheet')); fitAmt($('#fAmt'));
 }
 const _mc = document.createElement('canvas').getContext('2d');
 function fitAmt(el) {
@@ -831,6 +881,8 @@ document.addEventListener('click', async ev => {
     case 'qDel': { const p = prefs(); const q = p.quick.slice(); q.splice(+d.i, 1); setPrefs({...db.prefs, quick:q, phrases:p.phrases}); render(); break; }
     case 'phrSave': { const p = prefs(); const list = $('#phr').value.split('\n').map(s => s.trim()).filter(Boolean); setPrefs({...db.prefs, quick:p.quick, phrases:list}); toast('Saved'); break; }
     case 'saveImg': saveImg(); break;
+    case 'impW': st.impText = $('#imp') ? $('#imp').value : st.impText; st.impWallet = d.id; render(); break;
+    case 'impGo': st.impText = $('#imp') ? $('#imp').value : st.impText; doImport(); break;
     case 'logout': await sb.auth.signOut(); break;
     case 'toggleSignup': st.signup = !st.signup; render(); break;
   }
@@ -838,6 +890,7 @@ document.addEventListener('click', async ev => {
 document.addEventListener('input', ev => {
   const id = ev.target.id;
   if (id === 'q') { st.q = ev.target.value; renderResults(); return; }
+  if (id === 'imp') { st.impText = ev.target.value; const i = $('#impInfo'); if (i) i.textContent = impInfo(); return; }
   if (F && (id === 'fAmt' || id === 'fRM' || id === 'fFee')) { readSheet(); const h = $('#fHint'); if (h) h.textContent = hintText(); if (id === 'fAmt') fitAmt(ev.target); }
   if (id === 'tCur' || (ev.target.dataset && ev.target.dataset.w === 'rate')) { /* re-render on change instead */ }
 });
