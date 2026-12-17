@@ -323,7 +323,8 @@ const rmF = (n, force) => (st.hide && !force) ? '••••' : 'RM ' + fmtN(n,
 const showRM = t => t && t.currency !== 'MYR';
 const walletsOf = tid => db.wallets.filter(w => w.trip_id === tid).sort((a, b) => (a.sort || 0) - (b.sort || 0));
 const entriesOf = tid => db.entries.filter(e => e.trip_id === tid);
-const byTime = (a, b) => (b.occurred_at || '').localeCompare(a.occurred_at || '') || (b.created_at || '').localeCompare(a.created_at || '');
+const ts = v => { const n = Date.parse(v || ''); return isNaN(n) ? 0 : n; };
+const byTime = (a, b) => (ts(b.created_at) - ts(a.created_at)) || (ts(b.occurred_at) - ts(a.occurred_at));
 
 function walletStat(w, ents) {
   let bal = 0, rmIn = 0, fxIn = 0;
@@ -668,10 +669,13 @@ function openEntry(id) {
     F = {id:uid(), trip_id:t.id, type:'expense', amountS:'', wallet_id:w.id, to_wallet_id:(ws.find(x => x.id !== w.id) || {}).id || null, category:'food', title:'', note:'', icon:null, reimburse:false, rmS:'', feeS:'', photos:[], when:toLocalInput(nowISO()), isNew:true, delArm:false, pick:false};
   }
   F._origPhotos = [...F.photos];
-  renderSheet(); const sh = $('#sheet'); sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false'); sh.scrollTop = 0;
+  lockPage(); renderSheet(); const sh = $('#sheet'); sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false'); sh.scrollTop = 0;
   if (F.isNew) setTimeout(() => { const a = $('#fAmt'); if (a) a.focus(); }, 280);
 }
-function closeSheet() { const sh = $('#sheet'); sh.classList.remove('open'); sh.setAttribute('aria-hidden', 'true'); F = null; setTimeout(() => { if (!F) sh.innerHTML = ''; }, 300); render(); }
+let lockedY = null;
+function lockPage() { if (lockedY !== null) return; lockedY = window.scrollY; const b = document.body.style; b.position = 'fixed'; b.top = -lockedY + 'px'; b.left = '0'; b.right = '0'; }
+function unlockPage() { if (lockedY === null) return; const y = lockedY; lockedY = null; const b = document.body.style; b.position = ''; b.top = ''; b.left = ''; b.right = ''; window.scrollTo(0, y); }
+function closeSheet() { const sh = $('#sheet'); if (document.activeElement) document.activeElement.blur(); sh.classList.remove('open'); sh.setAttribute('aria-hidden', 'true'); F = null; setTimeout(() => { if (!F) sh.innerHTML = ''; }, 300); render(); unlockPage(); }
 function hintText() {
   const t = trip(); if (!F || !t) return '';
   const a = pnum(F.amountS);
@@ -689,6 +693,7 @@ function renderSheet() {
   const wchips = (key, val, skip) => ws.filter(w => w.id !== skip).map(w => `<button class="chip${val === w.id ? ' on' : ''}" data-act="fWallet" data-k="${key}" data-id="${esc(w.id)}"><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}<span class="num" style="opacity:.7;font-size:12px">${money(s.wst[w.id].bal, t, {force:true})}</span></button>`).join('');
   const cur = autoIcon({...F, amount:0});
   const tp = F.type;
+  const keepY = $('#sheet').scrollTop;
   const showCat = tp === 'expense' || tp === 'income';
   $('#sheet').innerHTML = `<div class="wrap" style="padding-bottom:calc(30px + env(safe-area-inset-bottom))">
   <div class="top"><button class="ib" data-act="close" aria-label="Close" style="margin-left:-12px"><i class="ti ti-x" aria-hidden="true"></i></button><span style="font-size:15px;color:var(--sub)">${F.isNew ? 'New' : 'Edit'}</span>
@@ -716,7 +721,7 @@ function renderSheet() {
   <button class="btn" data-act="fSave">Save</button>
   ${F.isNew ? '' : `<button class="btn danger" data-act="fDel">${F.delArm ? 'Tap again to delete' : 'Delete'}</button>`}
   </div>`;
-  hydratePhotos($('#sheet')); fitAmt($('#fAmt'));
+  $('#sheet').scrollTop = keepY; hydratePhotos($('#sheet')); fitAmt($('#fAmt'));
 }
 const _mc = document.createElement('canvas').getContext('2d');
 function fitAmt(el) {
