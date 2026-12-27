@@ -494,7 +494,7 @@ function homeView() {
   if (!ents.length) list = `<div class="empty">No records yet<br><span class="lb">Tap + below to add one</span></div>`;
   else if (st.list === 'day') {
     const groups = {}; for (const e of ents) (groups[localDate(e.occurred_at)] ||= []).push(e);
-    list = Object.keys(groups).sort().reverse().map(d => { const g = groups[d];
+    list = Object.keys(groups).sort().reverse().map(d => { const g = groups[d].sort((x, y) => (ts(y.occurred_at) - ts(x.occurred_at)) || byTime(x, y));
       const net = g.reduce((n, e) => n + (e.type === 'expense' ? +e.amount : (e.type === 'income' && e.reimburse) ? -e.amount : 0), 0);
       return `<div class="dh"><span>${mdLabel(d)}${d === todayStr() ? ' · Today' : ''}</span><span class="num">${Math.abs(net) > 0.004 ? money(net, t) : ''}</span></div>${g.map(e => rowHTML(e, t, false)).join('')}`; }).join('');
   } else list = ents.map(e => rowHTML(e, t, true)).join('');
