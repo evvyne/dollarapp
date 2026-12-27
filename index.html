@@ -342,6 +342,8 @@ function walletStat(w, ents) {
     else if (e.type === 'transfer') { if (e.wallet_id === w.id) bal -= a; if (e.to_wallet_id === w.id) bal += a; }
   }
   const rate = (w.rate != null && w.rate !== '') ? Number(w.rate) : (fxIn ? rmIn / fxIn : null);
+  if (w.kind === 'spend') { let sp = 0, rmK = 0; for (const e of ents) if (e.wallet_id === w.id) { if (e.type === 'expense') { sp += +e.amount; if (e.rm_paid != null) rmK += +e.rm_paid; } else if (e.type === 'income' && e.reimburse) sp -= +e.amount; }
+    return {bal:0, spendOnly:true, spent:r2(sp), rmKnown:r2(rmK), rate:(w.rate != null && w.rate !== '') ? Number(w.rate) : null, rawRate:null}; }
   return {bal:r2(bal), rate:(w.show_rm === false ? null : rate), rawRate:rate};
 }
 function tripStats(t) {
@@ -351,7 +353,7 @@ function tripStats(t) {
   let spent = 0, reimb = 0, recv = 0, fundIn = 0, rmSpent = 0, noRate = false;
   for (const e of ents) {
     const a = Number(e.amount) || 0, rate = wst[e.wallet_id] ? wst[e.wallet_id].rate : null;
-    if (e.type === 'expense') { spent += a; if (rate != null) rmSpent += a * rate; else noRate = true; }
+    if (e.type === 'expense') { spent += a; if (e.rm_paid != null && e.rm_paid !== '') rmSpent += +e.rm_paid; else if (rate != null) rmSpent += a * rate; else noRate = true; }
     else if (e.type === 'income') { if (e.reimburse) { reimb += a; if (rate != null) rmSpent -= a * rate; } else recv += a; fundIn += e.reimburse ? 0 : a; }
     if (e.type === 'topup') fundIn += a;
   }
@@ -463,6 +465,7 @@ function homeView() {
     ${other ? `<button class="m" data-act="pickTrip" data-id="${esc(other.id)}">${esc(other.name)}</button>` : ''}
     <hr><button class="m" data-act="go" data-v="trips">All trips<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>` : '';
   const wrows = s.ws.map(w => { const x = s.wst[w.id];
+    if (x.spendOnly) return `<div class="wr"><span><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}${w.sub ? `<span style="opacity:.7;font-size:12px"> · ${esc(w.sub)}</span>` : ''}</span><span style="text-align:right"><small style="text-align:right">spent</small><b class="num">${money(x.spent, t)}</b>${x.rmKnown && showRM(t) ? `<small class="num">RM ${st.hide ? '••••' : fmtN(x.rmKnown, 2)} charged</small>` : ''}</span></div>`;
     const sub = (x.rate != null && showRM(t) && Math.abs(x.bal) > 0.004) ? `<small class="num">≈ ${rmF(x.bal * x.rate)}</small>` : '';
     return `<div class="wr"><span><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}${w.sub ? `<span style="opacity:.7;font-size:12px"> · ${esc(w.sub)}</span>` : ''}</span><span style="text-align:right"><b class="num">${money(x.bal, t)}</b>${sub}</span></div>`; }).join('');
   const left = daysLeft(t);
@@ -530,9 +533,10 @@ function tripEditView() {
   const wc = (w, i) => `<div class="wcard" data-wi="${i}">
     <div class="fld" style="display:flex;align-items:center;gap:10px"><button data-act="wColor" data-i="${i}" aria-label="Change colour" style="width:28px;height:28px;display:flex;align-items:center;justify-content:center"><span class="dot" style="background:${esc(w.color)};width:14px;height:14px;margin:0"></span></button><input data-w="name" data-i="${i}" value="${esc(w.name)}" placeholder="Wallet name"><button class="ib" data-act="wDel" data-i="${i}" aria-label="Delete wallet" style="width:36px;height:36px;font-size:18px"><i class="ti ti-x" aria-hidden="true"></i></button></div>
     <div class="fld"><input data-w="sub" data-i="${i}" value="${esc(w.sub || '')}" placeholder="Small note (optional, e.g. via Alipay)"></div>
-    <div class="fld"><div class="chips">${[['cash','Cash'],['card','Card'],['ewallet','E-wallet']].map(([k, n]) => `<button class="chip${w.kind === k ? ' on' : ''}" data-act="wKind" data-i="${i}" data-v="${k}">${n}</button>`).join('')}</div></div>
-    ${w.kind !== 'cash' && f.currency !== 'MYR' ? `<div class="fld"><input data-w="rate" data-i="${i}" value="${esc(w.rate)}" inputmode="decimal" placeholder="Fixed rate: 1 ${esc(f.currency)} = ? RM (optional)"></div>` : ''}
-    ${w._new ? `<div class="fld cols"><input data-w="open" data-i="${i}" value="${esc(w.open || '')}" inputmode="decimal" placeholder="Opening balance ${esc(curOf(f).s)}">${w.kind !== 'cash' && f.currency !== 'MYR' && !w.rate ? `<input data-w="openRM" data-i="${i}" value="${esc(w.openRM || '')}" inputmode="decimal" placeholder="RM paid (optional)">` : ''}</div>` : ''}
+    <div class="fld"><div class="chips">${[['cash','Cash'],['card','Card'],['ewallet','E-wallet'],['spend','Spend only']].map(([k, n]) => `<button class="chip${w.kind === k ? ' on' : ''}" data-act="wKind" data-i="${i}" data-v="${k}">${n}</button>`).join('')}</div></div>
+    ${w.kind !== 'cash' && w.kind !== 'spend' && f.currency !== 'MYR' ? `<div class="fld"><input data-w="rate" data-i="${i}" value="${esc(w.rate)}" inputmode="decimal" placeholder="Fixed rate: 1 ${esc(f.currency)} = ? RM (optional)"></div>` : ''}
+    ${w.kind === 'spend' ? `<div class="lb" style="padding:8px 0;line-height:1.5">Counts in Spent, but has no balance. For each payment you can note the RM actually charged.</div>` : ''}
+    ${w._new && w.kind !== 'spend' ? `<div class="fld cols"><input data-w="open" data-i="${i}" value="${esc(w.open || '')}" inputmode="decimal" placeholder="Opening balance ${esc(curOf(f).s)}">${w.kind !== 'cash' && f.currency !== 'MYR' && !w.rate ? `<input data-w="openRM" data-i="${i}" value="${esc(w.openRM || '')}" inputmode="decimal" placeholder="RM paid (optional)">` : ''}</div>` : ''}
   </div>`;
   return `<div class="wrap">
   <div class="top"><button class="ib" data-act="go" data-v="trips" aria-label="Back" style="margin-left:-12px"><i class="ti ti-arrow-left" aria-hidden="true"></i></button><span style="font-size:15px">${f.isNew ? 'New trip' : 'Edit trip'}</span><span style="width:32px"></span></div>
@@ -703,7 +707,7 @@ function summaryView() {
   <div class="hero">
     <div class="l" style="display:flex;align-items:center;gap:7px"><i class="ti ti-luggage" style="font-size:16px" aria-hidden="true"></i>${esc(t.name)}${t.start_date ? ' · ' + esc(dateRange(t)) : ''}${tot ? ` · ${tot} days` : ''}</div>
     <div class="big num" style="margin-top:10px">${F(s.net)}</div>
-    <div class="l num">${showRM(t) && s.rmSpent ? `≈ ${rmF(s.rmSpent, true)}${s.noRate ? ' (excl. cash)' : ''}` : ''}${daysForAvg ? `${showRM(t) && s.rmSpent ? ' · ' : ''}per day ${F(s.net / daysForAvg)}` : ''}</div>
+    <div class="l num">${showRM(t) && s.rmSpent ? `≈ ${rmF(s.rmSpent, true)}${s.noRate ? ' (part has no RM)' : ''}` : ''}${daysForAvg ? `${showRM(t) && s.rmSpent ? ' · ' : ''}per day ${F(s.net / daysForAvg)}` : ''}</div>
     ${st0 === 'now' && tot ? `<div class="l" style="margin-top:4px;opacity:.85">${elapsed} day${elapsed === 1 ? '' : 's'} so far</div>` : ''}
   </div>
   ${cats.length ? `<div class="fl">Categories</div><div class="cbar">${cats.map(x => `<i style="width:${(x.v / ct * 100).toFixed(1)}%;background:${x.c}"></i>`).join('')}</div>
@@ -826,13 +830,16 @@ function hintText() {
     if (a && rm) return `Rate ${fmtN(rm / a, 4)} (incl. fee)${fee ? ` · ${fmtN((rm - fee) / a, 4)} excl. fee` : ''}`;
     return 'Enter RM paid to work out the rate'; }
   if (F.type === 'transfer' || !a || !showRM(t)) return '';
+  const wS = db.wallets.find(x => x.id === F.wallet_id);
+  if (F.type === 'expense' && wS && wS.kind === 'spend') { const rm = pnum(F.rmS); return rm ? `Rate this time ${fmtN(rm / a, 4)}` : ''; }
   const w = db.wallets.find(x => x.id === F.wallet_id); if (!w) return '';
   const x = walletStat(w, entriesOf(t.id)); if (x.rate == null) return '';
   return `≈ ${rmF(a * x.rate, true)}`;
 }
 function renderSheet() {
   const t = trip(); const c = curOf(t); const ws = walletsOf(t.id); const s = tripStats(t); const p = prefs();
-  const wchips = (key, val, skip) => ws.filter(w => w.id !== skip).map(w => `<button class="chip${val === w.id ? ' on' : ''}" data-act="fWallet" data-k="${key}" data-id="${esc(w.id)}"><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}<span class="num" style="opacity:.7;font-size:12px">${money(s.wst[w.id].bal, t, {force:true})}</span></button>`).join('');
+  const wchips = (key, val, skip) => ws.filter(w => w.id !== skip && !(w.kind === 'spend' && (F.type === 'topup' || F.type === 'transfer'))).map(w => `<button class="chip${val === w.id ? ' on' : ''}" data-act="fWallet" data-k="${key}" data-id="${esc(w.id)}"><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}${s.wst[w.id].spendOnly ? '' : `<span class="num" style="opacity:.7;font-size:12px">${money(s.wst[w.id].bal, t, {force:true})}</span>`}</button>`).join('');
+  const spendW = (() => { const w = ws.find(x => x.id === F.wallet_id); return !!(w && w.kind === 'spend'); })();
   const cur = autoIcon({...F, amount:0});
   const tp = F.type;
   const keepY = window.scrollY;
@@ -854,6 +861,7 @@ function renderSheet() {
   ${tp === 'expense' && p.quick.length ? `<div class="fl">Quick add</div><div class="chips">${p.quick.map((q, i) => `<button class="chip" data-act="quick" data-i="${i}"><i class="ti ${esc(q.icon || catOf(q.cat).i)}" style="font-size:14px" aria-hidden="true"></i>${esc(q.name)}</button>`).join('')}</div>` : ''}
   ${tp === 'debt' ? `<div class="fl">To who</div>${personChips}` : tp === 'transfer' ? `<div class="fl">From</div><div class="chips">${wchips('wallet_id', F.wallet_id)}</div><div class="fl">To</div><div class="chips">${wchips('to_wallet_id', F.to_wallet_id, F.wallet_id)}</div>`
     : `<div class="fl">${tp === 'expense' ? 'Paid with' : tp === 'income' ? 'Received into' : 'Into wallet'}</div><div class="chips">${wchips('wallet_id', F.wallet_id)}</div>`}
+  ${tp === 'expense' && spendW && showRM(t) ? `<label class="fld" style="display:block;margin-top:6px"><span class="lb">RM charged this time (optional)</span><input id="fRM" inputmode="decimal" value="${esc(F.rmS)}" placeholder="0.00"></label>` : ''}
   ${oweBox}
   ${tp === 'topup' && showRM(t) ? `<div class="two" style="margin-top:6px"><label class="fld"><span class="lb">RM paid (incl. fee)</span><input id="fRM" inputmode="decimal" value="${esc(F.rmS)}" placeholder="0.00"></label><label class="fld"><span class="lb">Fee RM (optional)</span><input id="fFee" inputmode="decimal" value="${esc(F.feeS)}" placeholder="0.00"></label></div>` : ''}
   ${tp === 'income' ? `<button class="sw" data-act="reimb"><span>Someone paying me back<span class="lb" style="display:block">Deducted from "Spent"</span></span><span class="tg${F.reimburse ? ' on' : ''}"></span></button>${F.reimburse ? `<div class="fl">Who paid you back (optional)</div>${personChips}` : ''}` : ''}
@@ -908,7 +916,7 @@ function saveEntry() {
   const row = {id:F.id, trip_id:t.id, type:F.type, amount:r2(a), wallet_id:F.wallet_id, to_wallet_id:F.type === 'transfer' ? F.to_wallet_id : null,
     category:(F.type === 'expense' || F.type === 'income' || F.type === 'debt') ? F.category : null, title:(F.title || '').trim() || null, note:(F.note || '').trim() || null,
     icon:F.icon || null, occurred_at:isNaN(when) ? nowISO() : when.toISOString(), reimburse:F.type === 'income' ? !!F.reimburse : false,
-    rm_paid:F.type === 'topup' ? pnum(F.rmS) : null, fee:F.type === 'topup' ? pnum(F.feeS) : null, photos:F.photos, created_at:F.created_at, person, owed_amount:owed, link_id:F.type === 'expense' ? (F.link_id || null) : null};
+    rm_paid:(F.type === 'topup' || (F.type === 'expense' && (db.wallets.find(x => x.id === F.wallet_id) || {}).kind === 'spend')) ? pnum(F.rmS) : null, fee:F.type === 'topup' ? pnum(F.feeS) : null, photos:F.photos, created_at:F.created_at, person, owed_amount:owed, link_id:F.type === 'expense' ? (F.link_id || null) : null};
   if (F.type === 'debt') { row.wallet_id = null; row.to_wallet_id = null; }
   if (F.type === 'income' && row.reimburse && !F.category) row.category = 'food';
   for (const p of F._origPhotos) if (!F.photos.includes(p)) removePhotoFile(p);
