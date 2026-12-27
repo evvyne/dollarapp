@@ -352,6 +352,7 @@ const byTime = (a, b) => (ts(b.created_at) - ts(a.created_at)) || (ts(b.occurred
 const isSplit = e => e.type === 'expense' && !!e.to_wallet_id && Number(e.fee) > 0;
 const payParts = e => isSplit(e) ? [[e.wallet_id, r2(e.amount - e.fee)], [e.to_wallet_id, r2(e.fee)]] : [[e.wallet_id, Number(e.amount) || 0]];
 const paidFrom = (e, wid) => payParts(e).reduce((n, [id, a]) => n + (id === wid ? a : 0), 0);
+const heldAmt = e => e.type === 'transfer' && e.person ? Number(e.owed_amount) || 0 : 0;
 function walletStat(w, ents) {
   let bal = 0, rmIn = 0, fxIn = 0;
   for (const e of ents) {
@@ -359,7 +360,8 @@ function walletStat(w, ents) {
     if (e.type === 'topup' && e.wallet_id === w.id) { bal += a; if (e.rm_paid != null && e.rm_paid !== '') { rmIn += Number(e.rm_paid); fxIn += a; } }
     else if (e.type === 'income' && e.wallet_id === w.id) bal += a;
     else if (e.type === 'expense') bal -= paidFrom(e, w.id);
-    else if (e.type === 'transfer') { if (e.wallet_id === w.id) bal -= a; if (e.to_wallet_id === w.id) bal += a; }
+    else if (e.type === 'transfer') { if (e.wallet_id === w.id) bal -= a - heldAmt(e); if (e.to_wallet_id === w.id) bal += a; }
+    else if (e.type === 'repay' && e.wallet_id === w.id) bal -= a;
   }
   const rate = (w.rate != null && w.rate !== '') ? Number(w.rate) : (fxIn ? rmIn / fxIn : null);
   if (w.kind === 'spend') { let sp = 0, rmK = 0; for (const e of ents) { if (e.type === 'expense') { sp += paidFrom(e, w.id); if (e.rm_paid != null && e.wallet_id === w.id) rmK += +e.rm_paid; } else if (e.type === 'income' && e.reimburse && e.wallet_id === w.id) sp -= +e.amount; }
@@ -386,10 +388,11 @@ function debtStats(t) {
   for (const e of ents) {
     if (e.type === 'expense' && e.person && Number(e.owed_amount) > 0) { const o = O(e.person); o.items.push(e); o.owed += +e.owed_amount; }
     else if (e.type === 'income' && e.reimburse && e.person) { const o = O(e.person); o.paid.push(e); o.back += +e.amount; }
-    else if (e.type === 'debt') {
-      const paid = r2(ents.filter(x => x.link_id === e.id && x.type === 'expense').reduce((n, x) => n + +x.amount, 0));
-      const left = r2(Math.max(0, +e.amount - paid));
-      const o = iowe[e.person || '?'] ||= {items:[], left:0}; o.items.push({e, paid, left}); o.left = r2(o.left + left);
+    else if (e.type === 'debt' || heldAmt(e) > 0) {
+      const amt = e.type === 'debt' ? +e.amount : heldAmt(e);
+      const paid = r2(ents.filter(x => x.link_id === e.id && (x.type === 'expense' || x.type === 'repay')).reduce((n, x) => n + +x.amount, 0));
+      const left = r2(Math.max(0, amt - paid));
+      const o = iowe[e.person || '?'] ||= {items:[], left:0}; o.items.push({e, amt, paid, left}); o.left = r2(o.left + left);
     }
   }
   let owedTot = 0, ioweTot = 0;
@@ -408,6 +411,7 @@ function autoIcon(e) {
   if (e.type === 'income') { const s = (e.title || '').trim(); return {letter: s ? s[0].toUpperCase() : '+'}; }
   if (e.type === 'topup') return {i:'ti-arrow-down-left', muted:true};
   if (e.type === 'transfer') return {i:'ti-arrows-exchange', muted:true};
+  if (e.type === 'repay') return {i:'ti-arrow-back-up', muted:true};
   const txt = (e.title || '') + ' ' + (e.note || '');
   for (const [re, ic] of KW) if (re.test(txt)) return {i:ic};
   return {i:catOf(e.category).i};
@@ -421,13 +425,15 @@ const wName = id => { const w = db.wallets.find(x => x.id === id); return w ? w.
 const wDot = id => { const w = db.wallets.find(x => x.id === id); return `<span class="dot" style="background:${esc(w ? w.color : '#999')}"></span>`; };
 
 function rowHTML(e, t, withDate) {
+  const held = heldAmt(e);
   const title = e.type === 'topup' ? (e.title || 'Exchange') : e.type === 'transfer' ? (e.title || 'Transfer') : (e.title || catOf(e.category).n);
   const bits = [];
   if (withDate) bits.push(mdLabel(localDate(e.occurred_at)) + ' ' + hm(e.occurred_at)); else bits.push(hm(e.occurred_at));
-  if (e.type === 'transfer') bits.push(esc(wName(e.wallet_id)) + ' → ' + esc(wName(e.to_wallet_id)));
+  if (e.type === 'transfer') bits.push(esc(wName(e.wallet_id)) + (held ? ' ' + money(r2(e.amount - held), t) : '') + ' → ' + esc(wName(e.to_wallet_id)));
   else if (isSplit(e)) bits.push(payParts(e).map(([id, x]) => wDot(id) + esc(wName(id)) + ' ' + money(x, t)).join(' + '));
   else bits.push(wDot(e.wallet_id) + esc(wName(e.wallet_id)));
   if (e.type === 'expense' || (e.type === 'income' && e.category)) bits.push(esc(catOf(e.category).n));
+  if (held) bits.push(`${money(held, t)} is ${esc(e.person)}'s`);
   if (e.reimburse) bits.push(e.person ? esc(e.person) + ' paid back' : 'Paid back');
   if (e.type === 'expense' && e.person && +e.owed_amount > 0) bits.push(`${esc(e.person)} owes ${money(+e.owed_amount, t)}`);
   if (e.type === 'expense' && e.link_id) bits.push(`Paid ${esc(e.person || '')} back`);
@@ -436,9 +442,10 @@ function rowHTML(e, t, withDate) {
   let cls = '', amt;
   if (e.type === 'expense') amt = money(e.amount, t);
   else if (e.type === 'income') { cls = ' in'; amt = money(e.amount, t, {sign:true}); }
+  else if (held) { cls = ' in'; amt = money(e.amount, t, {sign:true}); }
   else if (e.type === 'topup') { cls = ' mu'; amt = money(e.amount, t, {sign:true}); }
   else { cls = ' mu'; amt = money(e.amount, t); }
-  return `<button class="row" data-act="edit" data-id="${esc(e.id)}">${iconHTML(e)}<div class="rt"><div class="t">${esc(title)}${cam}</div><div class="s"${isSplit(e) ? ' style="white-space:normal"' : ''}>${bits.join(' · ')}</div></div><div class="amt num${cls}">${amt}</div></button>`;
+  return `<button class="row" data-act="edit" data-id="${esc(e.id)}">${iconHTML(e)}<div class="rt"><div class="t">${esc(title)}${cam}</div><div class="s"${isSplit(e) || held ? ' style="white-space:normal"' : ''}>${bits.join(' · ')}</div></div><div class="amt num${cls}">${amt}</div></button>`;
 }
 
 /* ---------- views ---------- */
@@ -617,7 +624,7 @@ function payPanel(key, left, t) {
     <div class="lb" style="color:var(--rose-t);margin-top:10px">Amount</div>
     <div class="fld" style="display:flex;align-items:baseline;gap:4px"><span class="sub">${esc(curOf(t).s)}</span><input id="payAmt" inputmode="decimal" value="${esc(fmtN(left, curOf(t).d).replace(/,/g, ''))}"></div>
     <div class="cols" style="margin-top:10px"><button class="btn" data-act="payGo" data-k="${esc(key)}" style="padding:11px;min-height:44px">Confirm</button><button class="btn ghost" data-act="payCancel" style="padding:11px;min-height:44px;margin:0">Cancel</button></div>
-    <div class="lb" style="margin-top:8px;color:var(--rose-t)">${isIn ? 'Adds this to the wallet and takes it off "Spent".' : 'Takes this from the wallet and adds it to "Spent".'}</div>
+    <div class="lb" style="margin-top:8px;color:var(--rose-t)">${isIn ? 'Adds this to the wallet and takes it off "Spent".' : (db.entries.find(e => e.id === key.slice(2)) || {}).type === 'transfer' ? 'Takes this from the wallet. It was their money, so "Spent" stays the same.' : 'Takes this from the wallet and adds it to "Spent".'}</div>
   </div>`;
 }
 function debtsView() {
@@ -644,12 +651,12 @@ function debtsView() {
       return `<div class="wcard" style="padding:12px 14px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="display:flex;align-items:center;gap:10px">${av(n)}<span style="font-weight:500">${esc(n)}</span></span><span class="num" style="font-weight:500">${F2(o.left)}</span></div>
         ${openItems.sort((a, b) => byTime(a.e, b.e)).map(x => { const k = 'i:' + x.e.id;
-          return `<div class="row" style="padding:8px 0;font-size:13px;gap:10px"><button data-act="payOpen" data-k="${esc(k)}" aria-label="Mark as paid" style="width:26px;height:26px;border-radius:8px;border:1.5px solid var(--line2);flex:none"></button><button class="rt" data-act="edit" data-id="${esc(x.e.id)}" style="text-align:left"><div class="t">${esc(x.e.title || catOf(x.e.category).n)}</div><div class="s">${when(x.e)}${x.paid > 0 ? ` · paid ${F2(x.paid)}` : ''}</div></button><span class="num">${F2(x.left)}</span></div>${st.payOpen === k ? payPanel(k, x.left, t) : ''}`; }).join('')}
+          return `<div class="row" style="padding:8px 0;font-size:13px;gap:10px"><button data-act="payOpen" data-k="${esc(k)}" aria-label="Mark as paid" style="width:26px;height:26px;border-radius:8px;border:1.5px solid var(--line2);flex:none"></button><button class="rt" data-act="edit" data-id="${esc(x.e.id)}" style="text-align:left"><div class="t">${esc(x.e.title || (x.e.type === 'transfer' ? 'Their money' : catOf(x.e.category).n))}</div><div class="s">${when(x.e)}${x.paid > 0 ? ` · paid ${F2(x.paid)}` : ''}</div></button><span class="num">${F2(x.left)}</span></div>${st.payOpen === k ? payPanel(k, x.left, t) : ''}`; }).join('')}
       </div>`; };
     body = names.map(card).join('');
     if (!body) body = `<div class="empty">You don't owe anyone on this trip</div>`;
     const done = []; for (const n of names) for (const x of D.iowe[n].items) if (x.left <= 0.004) done.push({n, x});
-    if (done.length) body += `<div class="sec">Settled</div>` + done.map(({n, x}) => `<button class="row" data-act="edit" data-id="${esc(x.e.id)}">${av(n)}<div class="rt"><div class="t" style="text-decoration:line-through;color:var(--mut)">${esc(x.e.title || catOf(x.e.category).n)}</div><div class="s">${esc(n)} · ${when(x.e)}</div></div><span class="num lb">${F2(+x.e.amount)}</span></button>`).join('');
+    if (done.length) body += `<div class="sec">Settled</div>` + done.map(({n, x}) => `<button class="row" data-act="edit" data-id="${esc(x.e.id)}">${av(n)}<div class="rt"><div class="t" style="text-decoration:line-through;color:var(--mut)">${esc(x.e.title || (x.e.type === 'transfer' ? 'Their money' : catOf(x.e.category).n))}</div><div class="s">${esc(n)} · ${when(x.e)}</div></div><span class="num lb">${F2(x.amt)}</span></button>`).join('');
     body += `<div class="spacer"></div><button class="btn ghost" data-act="newDebt"><i class="ti ti-plus" aria-hidden="true"></i> I owe someone</button>`;
   }
   return `<div class="wrap">
@@ -666,7 +673,8 @@ function payGo(key) {
     put('entries', {id:uid(), trip_id:t.id, type:'income', amount:r2(a), wallet_id:st.payWallet, to_wallet_id:null, category:(last && last.category) || 'other', title:`${name} paid back`, note:null, icon:null, occurred_at:nowISO(), reimburse:true, rm_paid:null, fee:null, photos:[], person:name, owed_amount:null, link_id:null});
   } else {
     const d = db.entries.find(e => e.id === key.slice(2)); if (!d) return;
-    put('entries', {id:uid(), trip_id:t.id, type:'expense', amount:r2(a), wallet_id:st.payWallet, to_wallet_id:null, category:d.category || 'other', title:d.title || `Paid ${d.person}`, note:d.note || null, icon:d.icon || null, occurred_at:nowISO(), reimburse:false, rm_paid:null, fee:null, photos:[], person:d.person, owed_amount:null, link_id:d.id});
+    const held = d.type === 'transfer';
+    put('entries', {id:uid(), trip_id:t.id, type:held ? 'repay' : 'expense', amount:r2(a), wallet_id:st.payWallet, to_wallet_id:null, category:held ? null : d.category || 'other', title:held ? `Gave back to ${d.person}` : d.title || `Paid ${d.person}`, note:d.note || null, icon:d.icon || null, occurred_at:nowISO(), reimburse:false, rm_paid:null, fee:null, photos:[], person:d.person, owed_amount:null, link_id:d.id});
   }
   st.lastWallet[t.id] = st.payWallet; saveDev(); st.payOpen = null; render(); toast('Saved');
 }
@@ -830,14 +838,14 @@ function openEntry(id, kind) {
   const ws = walletsOf(t.id);
   if (!ws.length) return toast('Add a wallet to this trip first');
   if (id) { const e = db.entries.find(x => x.id === id); if (!e) return;
-    F = {...e, splitOn:isSplit(e), split2:isSplit(e) ? e.to_wallet_id : null, splitS:isSplit(e) ? String(r2(e.amount - e.fee)) : '', splitTouched:isSplit(e), oweOn:!!(e.type === 'expense' && e.person && +e.owed_amount > 0), owedMode:(+e.owed_amount && Math.abs(+e.owed_amount - +e.amount) < 0.005) ? 'all' : (+e.owed_amount && Math.abs(+e.owed_amount * 2 - +e.amount) < 0.01) ? 'half' : 'custom', owedS:e.owed_amount != null ? String(e.owed_amount) : '', photos:[...(e.photos || [])], amountS:fmtN(e.amount, curOf(trip()).d).replace(/,/g, ''), rmS:e.rm_paid != null ? String(e.rm_paid) : '', feeS:e.type === 'topup' && e.fee != null ? String(e.fee) : '', when:toLocalInput(e.occurred_at), isNew:false, delArm:false, pick:false};
+    F = {...e, heldOn:heldAmt(e) > 0, heldS:heldAmt(e) > 0 ? String(heldAmt(e)) : '', splitOn:isSplit(e), split2:isSplit(e) ? e.to_wallet_id : null, splitS:isSplit(e) ? String(r2(e.amount - e.fee)) : '', splitTouched:isSplit(e), oweOn:!!(e.type === 'expense' && e.person && +e.owed_amount > 0), owedMode:(+e.owed_amount && Math.abs(+e.owed_amount - +e.amount) < 0.005) ? 'all' : (+e.owed_amount && Math.abs(+e.owed_amount * 2 - +e.amount) < 0.01) ? 'half' : 'custom', owedS:e.owed_amount != null ? String(e.owed_amount) : '', photos:[...(e.photos || [])], amountS:fmtN(e.amount, curOf(trip()).d).replace(/,/g, ''), rmS:e.rm_paid != null ? String(e.rm_paid) : '', feeS:e.type === 'topup' && e.fee != null ? String(e.fee) : '', when:toLocalInput(e.occurred_at), isNew:false, delArm:false, pick:false};
   } else {
     const lw = st.lastWallet[t.id]; const w = ws.find(x => x.id === lw) || ws[ws.length - 1];
-    F = {id:uid(), trip_id:t.id, type:kind || 'expense', splitOn:false, split2:null, splitS:'', splitTouched:false, person:null, owed_amount:null, link_id:null, oweOn:false, owedMode:'half', owedS:'', amountS:'', wallet_id:w.id, to_wallet_id:(ws.find(x => x.id !== w.id) || {}).id || null, category:'food', title:'', note:'', icon:null, reimburse:false, rmS:'', feeS:'', photos:[], when:toLocalInput(nowISO()), isNew:true, delArm:false, pick:false};
+    F = {id:uid(), trip_id:t.id, type:kind || 'expense', heldOn:false, heldS:'', splitOn:false, split2:null, splitS:'', splitTouched:false, person:null, owed_amount:null, link_id:null, oweOn:false, owedMode:'half', owedS:'', amountS:'', wallet_id:w.id, to_wallet_id:(ws.find(x => x.id !== w.id) || {}).id || null, category:'food', title:'', note:'', icon:null, reimburse:false, rmS:'', feeS:'', photos:[], when:toLocalInput(nowISO()), isNew:true, delArm:false, pick:false};
   }
   F._origPhotos = [...F.photos];
   lockPage(); renderSheet(); const sh = $('#sheet'); sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false'); sh.scrollTop = 0;
-  if (F.isNew) setTimeout(() => { const a = $('#fAmt'); if (a) a.focus(); }, 280);
+  if (F.isNew) { const a = $('#fAmt'); if (a) a.focus({preventScroll:true}); };
 }
 let lockedY = null;
 function lockPage() { if (lockedY !== null) return; lockedY = window.scrollY; document.body.classList.add('sheet-on'); window.scrollTo(0, 0); }
@@ -855,6 +863,11 @@ function splitRest() {
   return x > a + 0.004 ? 'More than the total' : `${wName(F.split2)} pays the rest: ${money(r2(a - x), t, {force:true})}`;
 }
 function refreshSplit() { fixSplit(); const i = $('#fSplit'), r = $('#fSplitRest'); if (i && !F.splitTouched) i.value = F.splitS; if (r) r.textContent = splitRest(); }
+function heldText() {
+  const t = trip(), a = pnum(F.amountS) || 0, h = pnum(F.heldS) || 0;
+  if (h > a + 0.004) return 'More than the total';
+  return `${wName(F.wallet_id)} −${money(r2(a - h), t, {force:true})} · ${wName(F.to_wallet_id)} +${money(a, t, {force:true})}`;
+}
 function hintText() {
   const t = trip(); if (!F || !t) return '';
   const a = pnum(F.amountS);
@@ -871,7 +884,7 @@ function hintText() {
 }
 function renderSheet() {
   const t = trip(); const c = curOf(t); const ws = walletsOf(t.id); const s = tripStats(t); const p = prefs();
-  const wchips = (key, val, skip) => ws.filter(w => w.id !== skip && !(w.kind === 'spend' && (F.type === 'topup' || F.type === 'transfer'))).map(w => `<button class="chip${val === w.id ? ' on' : ''}" data-act="fWallet" data-k="${key}" data-id="${esc(w.id)}"><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}${s.wst[w.id].spendOnly ? '' : `<span class="num" style="opacity:.7;font-size:12px">${money(s.wst[w.id].bal, t, {force:true})}</span>`}</button>`).join('');
+  const wchips = (key, val, skip) => ws.filter(w => w.id !== skip && !(w.kind === 'spend' && (F.type === 'topup' || F.type === 'transfer' || F.type === 'repay'))).map(w => `<button class="chip${val === w.id ? ' on' : ''}" data-act="fWallet" data-k="${key}" data-id="${esc(w.id)}"><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}${s.wst[w.id].spendOnly ? '' : `<span class="num" style="opacity:.7;font-size:12px">${money(s.wst[w.id].bal, t, {force:true})}</span>`}</button>`).join('');
   fixSplit();
   const spendW = (() => { const w = ws.find(x => x.id === F.wallet_id); return !!(w && w.kind === 'spend'); })();
   const cur = autoIcon({...F, amount:0});
@@ -884,6 +897,10 @@ function renderSheet() {
   <div class="num" id="fSplitRest" style="margin-top:10px;font-size:14px;font-weight:500;color:var(--rose-t);white-space:normal">${esc(splitRest())}</div></div>` : ''}` : '';
   const pp = people(); if (F.person && !pp.includes(F.person)) pp.unshift(F.person);
   const personChips = `<div class="chips">${pp.map(n => `<button class="chip${F.person === n ? ' on' : ''}" data-act="fPerson" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><div class="fld"><input id="fPerson" placeholder="${pp.length ? 'Someone else' : 'Name'}" value=""></div>`;
+  const heldBox = tp === 'transfer' ? `<button class="sw" data-act="heldTog"><span>Includes someone else's money<span class="lb" style="display:block">Added to "I owe" until you give it back</span></span><span class="tg${F.heldOn ? ' on' : ''}"></span></button>
+  ${F.heldOn ? `<div style="background:var(--rose-l);border-radius:14px;padding:12px"><div class="lb" style="color:var(--rose-t)">Whose</div><div style="margin-top:6px">${personChips}</div>
+  <label style="display:block;margin-top:10px"><span class="lb" style="color:var(--rose-t)">How much is theirs</span><span class="fld" style="display:flex;align-items:baseline;gap:4px"><span class="sub">${esc(c.s)}</span><input id="fHeld" inputmode="decimal" value="${esc(F.heldS)}" placeholder="0"></span></label>
+  <div class="num" id="fHeldText" style="margin-top:10px;font-size:14px;font-weight:500;color:var(--rose-t);white-space:normal">${esc(heldText())}</div></div>` : ''}` : '';
   const aNow = pnum(F.amountS) || 0;
   const oweBox = (tp === 'expense' && !F.link_id) ? `<button class="sw" data-act="oweTog"><span>Paid for someone<span class="lb" style="display:block">They'll pay you back</span></span><span class="tg${F.oweOn ? ' on' : ''}"></span></button>
   ${F.oweOn ? `<div style="background:var(--rose-l);border-radius:14px;padding:12px"><div class="lb" style="color:var(--rose-t)">Who</div><div style="margin-top:6px">${personChips}</div>
@@ -893,13 +910,14 @@ function renderSheet() {
   <div class="top"><button class="ib" data-act="close" aria-label="Close" style="margin-left:-12px"><i class="ti ti-x" aria-hidden="true"></i></button><span style="font-size:15px;color:var(--sub)">${F.isNew ? 'New' : 'Edit'}</span>
   <button class="ib" data-act="pickIcon" aria-label="Change icon" style="margin-right:-8px">${tp === 'topup' || tp === 'transfer' ? '' : (cur.letter ? `<span class="ic letter">${esc(cur.letter)}</span>` : `<span class="ic"><i class="ti ${esc(cur.i)}" aria-hidden="true"></i></span>`)}</button></div>
   ${F.pick ? `<div class="box" style="margin-top:6px"><div class="grid">${ICONS.map(i => `<button class="${F.icon === i ? 'on' : ''}" data-act="setIcon" data-v="${i}" aria-label="${i}"><i class="ti ${i}" aria-hidden="true"></i></button>`).join('')}</div><button class="link" data-act="setIcon" data-v="" style="margin-top:6px">Auto icon</button></div>` : ''}
-  ${tp === 'debt' ? `<div style="font-size:20px;margin-top:6px">I owe</div><div class="lb">Just a note for now. Nothing comes out of your wallets until you mark it paid.</div>` : `<div class="seg">${[['expense','Expense'],['income','Income'],['topup','Exchange'],['transfer','Transfer']].map(([k, n]) => `<button data-act="fType" data-v="${k}" class="${tp === k ? 'on' : ''}">${n}</button>`).join('')}</div>`}
+  ${tp === 'debt' ? `<div style="font-size:20px;margin-top:6px">I owe</div><div class="lb">Just a note for now. Nothing comes out of your wallets until you mark it paid.</div>` : tp === 'repay' ? `<div style="font-size:20px;margin-top:6px">Gave back to ${esc(F.person || '')}</div><div class="lb">Their money, so it doesn't count in Spent.</div>` : `<div class="seg">${[['expense','Expense'],['income','Income'],['topup','Exchange'],['transfer','Transfer']].map(([k, n]) => `<button data-act="fType" data-v="${k}" class="${tp === k ? 'on' : ''}">${n}</button>`).join('')}</div>`}
   <div class="amtin"><span>${tp === 'income' || tp === 'topup' ? '+' : ''}${esc(c.s)}</span><input id="fAmt" inputmode="decimal" placeholder="0" value="${esc(F.amountS)}" aria-label="Amount"></div>
   <div class="hint num" id="fHint">${esc(hintText())}</div>
   ${tp === 'expense' && p.quick.length ? `<div class="fl">Quick add</div><div class="chips">${p.quick.map((q, i) => `<button class="chip" data-act="quick" data-i="${i}"><i class="ti ${esc(q.icon || catOf(q.cat).i)}" style="font-size:14px" aria-hidden="true"></i>${esc(q.name)}</button>`).join('')}</div>` : ''}
   ${tp === 'debt' ? `<div class="fl">To who</div>${personChips}` : tp === 'transfer' ? `<div class="fl">From</div><div class="chips">${wchips('wallet_id', F.wallet_id)}</div><div class="fl">To</div><div class="chips">${wchips('to_wallet_id', F.to_wallet_id, F.wallet_id)}</div>`
-    : `<div class="fl">${tp === 'expense' ? 'Paid with' : tp === 'income' ? 'Received into' : 'Into wallet'}</div><div class="chips">${wchips('wallet_id', F.wallet_id)}</div>`}
+    : `<div class="fl">${tp === 'expense' || tp === 'repay' ? 'Paid with' : tp === 'income' ? 'Received into' : 'Into wallet'}</div><div class="chips">${wchips('wallet_id', F.wallet_id)}</div>`}
   ${splitBox}
+  ${heldBox}
   ${tp === 'expense' && spendW && !F.splitOn ? `<div class="lb" style="margin-top:6px">Counts in Spent only. No wallet balance is changed.</div>` : ''}
   ${oweBox}
   ${tp === 'topup' && showRM(t) ? `<div class="two" style="margin-top:6px"><label class="fld"><span class="lb">RM paid (incl. fee)</span><input id="fRM" inputmode="decimal" value="${esc(F.rmS)}" placeholder="0.00"></label><label class="fld"><span class="lb">Fee RM (optional)</span><input id="fFee" inputmode="decimal" value="${esc(F.feeS)}" placeholder="0.00"></label></div>` : ''}
@@ -936,6 +954,7 @@ function readSheet() {
   if (v('fRM') !== undefined) F.rmS = v('fRM');
   if (v('fFee') !== undefined) F.feeS = v('fFee');
   if (v('fOwed') !== undefined) F.owedS = v('fOwed');
+  if (v('fHeld') !== undefined) F.heldS = v('fHeld');
   if (v('fSplit') !== undefined && F.splitTouched) F.splitS = v('fSplit');
   const np = v('fPerson'); if (np !== undefined && np.trim()) F.person = np.trim();
 }
@@ -952,6 +971,13 @@ function saveEntry() {
     if (x < 0.005) payW = F.split2; else if (r2(a - x) >= 0.01) { payW2 = F.split2; part2 = r2(a - x); }
   }
   if (F.type === 'debt') { if (!F.person) return toast('Who do you owe?'); person = F.person; }
+  else if (F.type === 'repay') person = F.person || null;
+  else if (F.type === 'transfer' && F.heldOn) {
+    if (!F.person) return toast('Whose money is it?');
+    owed = r2(pnum(F.heldS) || 0);
+    if (owed <= 0 || owed > a + 0.004) return toast('Check how much is theirs');
+    person = F.person;
+  }
   else if (F.type === 'expense' && F.link_id) person = F.person || null;
   else if (F.type === 'expense' && F.oweOn) {
     if (!F.person) return toast('Who is it for?');
@@ -962,7 +988,7 @@ function saveEntry() {
   const row = {id:F.id, trip_id:t.id, type:F.type, amount:r2(a), wallet_id:payW, to_wallet_id:F.type === 'transfer' ? F.to_wallet_id : payW2,
     category:(F.type === 'expense' || F.type === 'income' || F.type === 'debt') ? F.category : null, title:(F.title || '').trim() || null, note:(F.note || '').trim() || null,
     icon:F.icon || null, occurred_at:isNaN(when) ? nowISO() : when.toISOString(), reimburse:F.type === 'income' ? !!F.reimburse : false,
-    rm_paid:(F.type === 'topup' || (F.type === 'expense' && (db.wallets.find(x => x.id === F.wallet_id) || {}).kind === 'spend')) ? pnum(F.rmS) : null, fee:F.type === 'topup' ? pnum(F.feeS) : part2, photos:F.photos, created_at:F.created_at, person, owed_amount:owed, link_id:F.type === 'expense' ? (F.link_id || null) : null};
+    rm_paid:(F.type === 'topup' || (F.type === 'expense' && (db.wallets.find(x => x.id === F.wallet_id) || {}).kind === 'spend')) ? pnum(F.rmS) : null, fee:F.type === 'topup' ? pnum(F.feeS) : part2, photos:F.photos, created_at:F.created_at, person, owed_amount:owed, link_id:F.type === 'expense' || F.type === 'repay' ? (F.link_id || null) : null};
   if (F.type === 'debt') { row.wallet_id = null; row.to_wallet_id = null; }
   if (F.type === 'income' && row.reimburse && !F.category) row.category = 'food';
   for (const p of F._origPhotos) if (!F.photos.includes(p)) removePhotoFile(p);
@@ -1024,6 +1050,7 @@ document.addEventListener('click', async ev => {
       if (F.splitOn) { const ws = walletsOf(F.trip_id), w = ws.find(x => x.id === F.wallet_id);
         if (w && w.kind === 'spend') { const m = ws.find(x => x.kind !== 'spend' && /wise/i.test(x.name)) || ws.find(x => x.kind !== 'spend'); if (m) { F.split2 = w.id; F.wallet_id = m.id; } } }
       renderSheet(); break; }
+    case 'heldTog': readSheet(); F.heldOn = !F.heldOn; renderSheet(); break;
     case 'oweTog': readSheet(); F.oweOn = !F.oweOn; renderSheet(); break;
     case 'owedMode': readSheet(); F.owedMode = d.v; renderSheet(); break;
     case 'fPerson': readSheet(); F.person = F.person === d.v ? null : d.v; if ($('#fPerson')) $('#fPerson').value = ''; renderSheet(); break;
@@ -1071,6 +1098,7 @@ document.addEventListener('input', ev => {
   const id = ev.target.id;
   if (id === 'q') { st.q = ev.target.value; renderResults(); return; }
   if (id === 'imp') { st.impText = ev.target.value; const i = $('#impInfo'); if (i) i.textContent = impInfo(); return; }
+  if (F && F.heldOn && (id === 'fHeld' || id === 'fAmt')) { readSheet(); const h = $('#fHeldText'); if (h) h.textContent = heldText(); if (id === 'fHeld') return; }
   if (F && id === 'fSplit') { F.splitTouched = true; readSheet(); refreshSplit(); return; }
   if (F && F.splitOn && id === 'fAmt') { readSheet(); refreshSplit(); }
   if (F && (id === 'fAmt' || id === 'fRM' || id === 'fFee')) { readSheet(); const h = $('#fHint'); if (h) h.textContent = hintText(); if (id === 'fAmt') fitAmt(ev.target); }
