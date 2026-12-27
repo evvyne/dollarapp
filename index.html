@@ -263,6 +263,22 @@ async function pullAll(table) {
   for (;;) { const {data, error} = await sb.from(table).select('*').range(from, from + 999); if (error) throw error; all = all.concat(data); if (data.length < 1000) break; from += 1000; }
   return all;
 }
+// One time only: give each trip that has a Wise wallet a spend-only "Wise (other)" next to it.
+function addWiseOther() {
+  if (db.prefs.wiseOther) return;
+  let hit = false;
+  for (const t of [...db.trips]) {
+    const ws = walletsOf(t.id), w = ws.find(x => /wise/i.test(x.name) && x.kind !== 'spend');
+    if (!w) continue;
+    hit = true;
+    if (ws.some(x => x.kind === 'spend')) continue;
+    const id = w.id.slice(0, -1) + ((parseInt(w.id.slice(-1), 16) ^ 1).toString(16)); // same id on every device
+    const at = w.sort || 0;
+    for (const x of ws) if ((x.sort || 0) > at) put('wallets', {...x, sort:(x.sort || 0) + 1});
+    put('wallets', {id, trip_id:t.id, name:'Wise (other)', sub:'auto-convert', kind:'spend', color:'#b39aa8', rate:null, show_rm:false, sort:at + 1});
+  }
+  if (hit) setPrefs({...db.prefs, wiseOther:true});
+}
 async function pull() {
   if (!REMOTE || !user || !navigator.onLine) return;
   await flush(); if (outbox.length) return;
@@ -271,7 +287,7 @@ async function pull() {
     if (outbox.length) return;
     if (e.length && 'person' in e[0] && !schemaV2) { schemaV2 = true; try { localStorage.setItem(LSK + '.v2', '1'); } catch (x) {} }
     db = {trips:t, wallets:w.map(N), entries:e.map(N), prefs:(p.data && p.data.data) || {}};
-    saveCache(); ensureTrip(); if (!$('#sheet').classList.contains('open')) render();
+    addWiseOther(); saveCache(); ensureTrip(); if (!$('#sheet').classList.contains('open')) render();
   } catch (err) { console.warn('pull', err); }
 }
 window.addEventListener('online', () => { flush().then(pull); });
@@ -1055,7 +1071,7 @@ document.addEventListener('submit', async ev => {
 window.addEventListener('popstate', () => { if (F) closeSheet(); });
 
 /* ---------- boot ---------- */
-function boot() { loadCache(); ensureTrip(); st.view = db.trips.length ? 'home' : 'trips'; render(); if (REMOTE && user) pull(); }
+function boot() { loadCache(); if (!REMOTE) addWiseOther(); ensureTrip(); st.view = db.trips.length ? 'home' : 'trips'; render(); if (REMOTE && user) pull(); }
 async function start() {
   if (REMOTE) {
     sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {auth:{persistSession:true, autoRefreshToken:true}});
