@@ -125,6 +125,7 @@ select{appearance:none;-webkit-appearance:none}
 .sec{font-size:12px;color:var(--mut);margin:22px 0 2px}
 .err{color:#b4505a;font-size:13px;margin-top:8px;min-height:18px}
 .spacer{height:18px}
+button.wr{width:100%;text-align:left;min-height:44px}
 .rt .t,.amt,.ttl,.wr b,.dh span:last-child,.line .num,.chip.on,.seg .on,.btn{font-weight:500}
 .wr{color:#fff}.hero .l,.wr small,.totbar .l{color:#fff;opacity:.85}
 
@@ -368,6 +369,14 @@ function walletStat(w, ents) {
     return {bal:0, spendOnly:true, spent:r2(sp), rmKnown:r2(rmK), rate:(w.rate != null && w.rate !== '') ? Number(w.rate) : null, rawRate:null}; }
   return {bal:r2(bal), rate:(w.show_rm === false ? null : rate), rawRate:rate};
 }
+// signed effect of one entry on one wallet
+function walletEffect(e, wid) {
+  const a = Number(e.amount) || 0;
+  if (e.type === 'expense') return r2(-paidFrom(e, wid));
+  if (e.type === 'transfer') return r2((e.to_wallet_id === wid ? a : 0) - (e.wallet_id === wid ? a - heldAmt(e) : 0));
+  if (e.wallet_id !== wid) return 0;
+  return e.type === 'repay' ? -a : (e.type === 'topup' || e.type === 'income') ? a : 0;
+}
 function tripStats(t) {
   const ents = entriesOf(t.id), ws = walletsOf(t.id);
   const wst = {}; let bal = 0;
@@ -424,7 +433,7 @@ function iconHTML(e) {
 const wName = id => { const w = db.wallets.find(x => x.id === id); return w ? w.name : '—'; };
 const wDot = id => { const w = db.wallets.find(x => x.id === id); return `<span class="dot" style="background:${esc(w ? w.color : '#999')}"></span>`; };
 
-function rowHTML(e, t, withDate) {
+function rowHTML(e, t, withDate, wid) {
   const held = heldAmt(e);
   const title = e.type === 'topup' ? (e.title || 'Exchange') : e.type === 'transfer' ? (e.title || 'Transfer') : (e.title || catOf(e.category).n);
   const bits = [];
@@ -445,6 +454,7 @@ function rowHTML(e, t, withDate) {
   else if (held) { cls = ' in'; amt = money(e.amount, t, {sign:true}); }
   else if (e.type === 'topup') { cls = ' mu'; amt = money(e.amount, t, {sign:true}); }
   else { cls = ' mu'; amt = money(e.amount, t); }
+  if (wid) { const x = walletEffect(e, wid); cls = x > 0 ? ' in' : ''; amt = money(x, t, {sign:true}); }
   return `<button class="row" data-act="edit" data-id="${esc(e.id)}">${iconHTML(e)}<div class="rt"><div class="t">${esc(title)}${cam}</div><div class="s"${isSplit(e) || held ? ' style="white-space:normal"' : ''}>${bits.join(' · ')}</div></div><div class="amt num${cls}">${amt}</div></button>`;
 }
 
@@ -459,7 +469,7 @@ function render() {
   const app = $('#app');
   if (REMOTE && !user) { app.innerHTML = loginView(); return; }
   if (!db.trips.length && st.view !== 'tripEdit' && st.view !== 'settings') st.view = 'trips';
-  const v = {home:homeView, trips:tripsView, tripEdit:tripEditView, search:searchView, summary:summaryView, settings:settingsView, debts:debtsView}[st.view] || homeView;
+  const v = {home:homeView, trips:tripsView, tripEdit:tripEditView, search:searchView, summary:summaryView, settings:settingsView, debts:debtsView, wallet:walletView}[st.view] || homeView;
   app.innerHTML = v();
   if (st.view === 'search') renderResults();
   hydratePhotos(app); syncUI();
@@ -493,9 +503,9 @@ function homeView() {
     ${other ? `<button class="m" data-act="pickTrip" data-id="${esc(other.id)}">${esc(other.name)}</button>` : ''}
     <hr><button class="m" data-act="go" data-v="trips">All trips<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>` : '';
   const wrows = s.ws.map(w => { const x = s.wst[w.id];
-    if (x.spendOnly) return `<div class="wr"><span><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}${w.sub ? `<span style="opacity:.7;font-size:12px"> · ${esc(w.sub)}</span>` : ''}</span><span style="text-align:right"><small style="text-align:right">spent</small><b class="num">${money(x.spent, t)}</b>${x.rmKnown && showRM(t) ? `<small class="num">RM ${st.hide ? '••••' : fmtN(x.rmKnown, 2)} charged</small>` : ''}</span></div>`;
+    if (x.spendOnly) return `<button class="wr" data-act="openWallet" data-id="${esc(w.id)}"><span><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}${w.sub ? `<span style="opacity:.7;font-size:12px"> · ${esc(w.sub)}</span>` : ''}</span><span style="text-align:right"><small style="text-align:right">spent</small><b class="num">${money(x.spent, t)}</b>${x.rmKnown && showRM(t) ? `<small class="num">RM ${st.hide ? '••••' : fmtN(x.rmKnown, 2)} charged</small>` : ''}</span></button>`;
     const sub = (x.rate != null && showRM(t) && Math.abs(x.bal) > 0.004) ? `<small class="num">≈ ${rmF(x.bal * x.rate)}</small>` : '';
-    return `<div class="wr"><span><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}${w.sub ? `<span style="opacity:.7;font-size:12px"> · ${esc(w.sub)}</span>` : ''}</span><span style="text-align:right"><b class="num">${money(x.bal, t)}</b>${sub}</span></div>`; }).join('');
+    return `<button class="wr" data-act="openWallet" data-id="${esc(w.id)}"><span><span class="dot" style="background:${esc(w.color)}"></span>${esc(w.name)}${w.sub ? `<span style="opacity:.7;font-size:12px"> · ${esc(w.sub)}</span>` : ''}</span><span style="text-align:right"><b class="num">${money(x.bal, t)}</b>${sub}</span></button>`; }).join('');
   const left = daysLeft(t);
   const pct = s.fundIn > 0 ? Math.max(0, Math.min(100, s.bal / s.fundIn * 100)) : 0;
   const fixedBits = fixed ? `<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div><div class="wr" style="padding:0;font-size:12px"><span class="num">Spent ${money(s.net, t)}</span><span class="num">of ${money(s.fundIn, t)}</span></div>` : '';
@@ -611,6 +621,30 @@ function saveTrip() {
   });
   for (const w of walletsOf(f.id)) if (!keep.has(w.id)) del('wallets', w.id);
   st.tripId = f.id; saveDev(); st.editTrip = null; go('home');
+}
+
+/* ----- one wallet ----- */
+function walletView() {
+  const t = trip(); if (!t) return tripsView();
+  const s = tripStats(t), w = s.ws.find(x => x.id === st.walletId) || s.ws[0]; if (!w) return homeView();
+  st.walletId = w.id;
+  const x = s.wst[w.id];
+  const all = s.ents.filter(e => e.type !== 'debt' && Math.abs(walletEffect(e, w.id)) > 0.004).sort((a, b) => (ts(b.occurred_at) - ts(a.occurred_at)) || byTime(a, b));
+  let inn = 0, out = 0; const cat = {};
+  for (const e of all) { const v = walletEffect(e, w.id); if (v > 0) inn += v; else out -= v; if (e.type === 'expense') { const k = catOf(e.category).k; cat[k] = (cat[k] || 0) - v; } }
+  const cats = CATS.map(k => ({...k, v:r2(cat[k.k] || 0)})).filter(k => k.v > 0.004).sort((a, b) => b.v - a.v), ct = cats.reduce((n, k) => n + k.v, 0) || 1;
+  if (st.wcat && !cats.some(k => k.k === st.wcat)) st.wcat = '';
+  const list = st.wcat ? all.filter(e => e.type === 'expense' && catOf(e.category).k === st.wcat) : all;
+  return `<div class="wrap">
+  <div class="top"><button class="ib" data-act="go" data-v="home" aria-label="Back" style="margin-left:-12px"><i class="ti ti-arrow-left" aria-hidden="true"></i></button><span style="font-size:15px">Wallet</span><span style="width:32px"></span></div>
+  <div class="chips" style="margin-top:4px">${s.ws.map(q => `<button class="chip${q.id === w.id ? ' on' : ''}" data-act="openWallet" data-id="${esc(q.id)}"><span class="dot" style="background:${esc(q.color)}"></span>${esc(q.name)}</button>`).join('')}</div>
+  <div class="hero" style="margin-top:12px"><div class="l">${x.spendOnly ? 'Spent' : 'Balance'}</div><div class="big num">${money(x.spendOnly ? x.spent : x.bal, t)}</div>
+  ${x.spendOnly ? '' : `<div class="hr"></div><div class="wr"><span>In</span><b class="num">${money(r2(inn), t, {sign:true})}</b></div><div class="wr"><span>Out</span><b class="num">${money(r2(-out), t)}</b></div>`}</div>
+  ${cats.length ? `<div class="fl">Spent on</div><div class="cbar">${cats.map(k => `<i style="width:${(k.v / ct * 100).toFixed(1)}%;background:${k.c}"></i>`).join('')}</div>
+  <div class="chips" style="margin-top:10px"><button class="chip${!st.wcat ? ' on' : ''}" data-act="wcat" data-v="">All</button>${cats.map(k => `<button class="chip${st.wcat === k.k ? ' on' : ''}" data-act="wcat" data-v="${k.k}"><span class="dot" style="background:${k.c}"></span>${k.n} <span class="num">${money(k.v, t)}</span></button>`).join('')}</div>` : ''}
+  <div class="dh"><span>${st.wcat ? catOf(st.wcat).n : 'All transactions'}</span><span>${list.length} ${list.length === 1 ? 'item' : 'items'}</span></div>
+  ${list.length ? list.map(e => rowHTML(e, t, true, w.id)).join('') : '<div class="empty">Nothing in this wallet yet</div>'}
+  </div>`;
 }
 
 /* ----- debts ----- */
@@ -1046,6 +1080,8 @@ document.addEventListener('click', async ev => {
     case 'fWallet': readSheet(); F[d.k] = d.id; if (d.k === 'wallet_id') F.splitTouched = false; if (d.k === 'wallet_id' && F.to_wallet_id === d.id) { const ws = walletsOf(F.trip_id); F.to_wallet_id = (ws.find(w => w.id !== d.id) || {}).id || null; } renderSheet(); break;
     case 'fCat': readSheet(); F.category = d.v; renderSheet(); break;
     case 'reimb': readSheet(); F.reimburse = !F.reimburse; renderSheet(); break;
+    case 'openWallet': st.walletId = d.id; st.wcat = ''; go('wallet'); break;
+    case 'wcat': st.wcat = d.v; render(); break;
     case 'splitTog': { readSheet(); F.splitOn = !F.splitOn; F.splitTouched = false;
       if (F.splitOn) { const ws = walletsOf(F.trip_id), w = ws.find(x => x.id === F.wallet_id);
         if (w && w.kind === 'spend') { const m = ws.find(x => x.kind !== 'spend' && /wise/i.test(x.name)) || ws.find(x => x.kind !== 'spend'); if (m) { F.split2 = w.id; F.wallet_id = m.id; } } }
