@@ -125,6 +125,7 @@ select{appearance:none;-webkit-appearance:none}
 .sec{font-size:12px;color:var(--mut);margin:22px 0 2px}
 .err{color:#b4505a;font-size:13px;margin-top:8px;min-height:18px}
 .spacer{height:18px}
+.ck{width:26px;height:26px;border-radius:8px;border:1.5px solid var(--line2);flex:none;display:flex;align-items:center;justify-content:center;font-size:16px;color:#fff}.ck.on{background:var(--rose);border-color:var(--rose)}
 button.wr{width:100%;text-align:left;min-height:44px}
 .rt .t,.amt,.ttl,.wr b,.dh span:last-child,.line .num,.chip.on,.seg .on,.btn{font-weight:500}
 .wr{color:#fff}.hero .l,.wr small,.totbar .l{color:#fff;opacity:.85}
@@ -390,12 +391,22 @@ function tripStats(t) {
   }
   return {ents, ws, wst, bal:r2(bal), spent:r2(spent), reimb:r2(reimb), net:r2(spent - reimb), recv:r2(recv), fundIn:r2(fundIn), rmSpent:r2(rmSpent), noRate};
 }
-function people() { const m = new Map(); for (const e of [...db.entries].sort(byTime)) if (e.person && !m.has(e.person)) m.set(e.person, 1); return [...m.keys()]; }
+const SEP = ' + ';
+const names = e => e.type === 'expense' && !e.link_id ? String(e.person || '').split(SEP).filter(Boolean) : e.person ? [e.person] : [];
+const isShared = e => e.type === 'expense' && !e.link_id && !!e.person && Number(e.owed_amount) > 0;
+function sharesOf(e) { // [[name, amount]], cents always add up to owed_amount
+  if (!isShared(e)) return [];
+  const ns = names(e), tot = r2(e.owed_amount), each = r2(tot / ns.length);
+  return ns.map((n, i) => [n, i === ns.length - 1 ? r2(tot - each * (ns.length - 1)) : each]);
+}
+const owedTotal = (a, n, mode) => mode === 'all' ? r2(a) : r2(a * n / (n + 1));
+const evenLabel = n => n > 1 ? `Split ${n + 1} ways` : 'Half';
+function people() { const m = new Map(); for (const e of [...db.entries].sort(byTime)) for (const n of names(e)) if (!m.has(n)) m.set(n, 1); return [...m.keys()]; }
 function debtStats(t) {
   const ents = entriesOf(t.id); const owed = {}, iowe = {};
   const O = k => owed[k] ||= {items:[], paid:[], owed:0, back:0};
   for (const e of ents) {
-    if (e.type === 'expense' && e.person && Number(e.owed_amount) > 0) { const o = O(e.person); o.items.push(e); o.owed += +e.owed_amount; }
+    if (isShared(e)) for (const [n, x] of sharesOf(e)) { const o = O(n); o.items.push({e, a:x}); o.owed += x; }
     else if (e.type === 'income' && e.reimburse && e.person) { const o = O(e.person); o.paid.push(e); o.back += +e.amount; }
     else if (e.type === 'debt' || heldAmt(e) > 0) {
       const amt = e.type === 'debt' ? +e.amount : heldAmt(e);
@@ -444,7 +455,7 @@ function rowHTML(e, t, withDate, wid) {
   if (e.type === 'expense' || (e.type === 'income' && e.category)) bits.push(esc(catOf(e.category).n));
   if (held) bits.push(`${money(held, t)} is ${esc(e.person)}'s`);
   if (e.reimburse) bits.push(e.person ? esc(e.person) + ' paid back' : 'Paid back');
-  if (e.type === 'expense' && e.person && +e.owed_amount > 0) bits.push(`${esc(e.person)} owes ${money(+e.owed_amount, t)}`);
+  if (e.type === 'expense' && e.person && +e.owed_amount > 0) bits.push(names(e).length > 1 ? `${esc(names(e).join(', '))} owe ${money(+e.owed_amount, t)}` : `${esc(e.person)} owes ${money(+e.owed_amount, t)}`);
   if (e.type === 'expense' && e.link_id) bits.push(`Paid ${esc(e.person || '')} back`);
   if (e.note) bits.push(esc(e.note));
   const cam = (e.photos && e.photos.length) ? ' <i class="ti ti-photo" style="font-size:13px;color:var(--mut)" aria-hidden="true"></i>' : '';
@@ -455,6 +466,8 @@ function rowHTML(e, t, withDate, wid) {
   else if (e.type === 'topup') { cls = ' mu'; amt = money(e.amount, t, {sign:true}); }
   else { cls = ' mu'; amt = money(e.amount, t); }
   if (wid) { const x = walletEffect(e, wid); cls = x > 0 ? ' in' : ''; amt = money(x, t, {sign:true}); }
+  if (st.sel && st.view === 'home') { const can = e.type === 'expense' && !e.link_id, on = st.sel.has(e.id);
+    return `<button class="row" ${can ? `data-act="selRow" data-id="${esc(e.id)}" role="checkbox" aria-checked="${on}"` : 'disabled style="opacity:.35"'}><span class="ck${on ? ' on' : ''}"${can ? '' : ' style="visibility:hidden"'}>${on ? '<i class="ti ti-check" aria-hidden="true"></i>' : ''}</span><div class="rt"><div class="t">${esc(title)}</div><div class="s"${isShared(e) ? ' style="white-space:normal"' : ''}>${bits.join(' · ')}</div></div><div class="amt num${cls}">${amt}</div></button>`; }
   return `<button class="row" data-act="edit" data-id="${esc(e.id)}">${iconHTML(e)}<div class="rt"><div class="t">${esc(title)}${cam}</div><div class="s"${isSplit(e) || held ? ' style="white-space:normal"' : ''}>${bits.join(' · ')}</div></div><div class="amt num${cls}">${amt}</div></button>`;
 }
 
@@ -469,12 +482,12 @@ function render() {
   const app = $('#app');
   if (REMOTE && !user) { app.innerHTML = loginView(); return; }
   if (!db.trips.length && st.view !== 'tripEdit' && st.view !== 'settings') st.view = 'trips';
-  const v = {home:homeView, trips:tripsView, tripEdit:tripEditView, search:searchView, summary:summaryView, settings:settingsView, debts:debtsView, wallet:walletView}[st.view] || homeView;
+  const v = {home:homeView, trips:tripsView, tripEdit:tripEditView, search:searchView, summary:summaryView, settings:settingsView, debts:debtsView, wallet:walletView, share:shareView}[st.view] || homeView;
   app.innerHTML = v();
   if (st.view === 'search') renderResults();
   hydratePhotos(app); syncUI();
 }
-function go(v) { st.view = v; st.menu = false; render(); window.scrollTo(0, 0); }
+function go(v) { if (v !== 'home' && v !== 'share') st.sel = null; st.view = v; st.menu = false; render(); window.scrollTo(0, 0); }
 
 function loginView() {
   return `<div class="wrap" style="padding-top:calc(70px + env(safe-area-inset-top))">
@@ -533,9 +546,10 @@ function homeView() {
   <div class="line"><span>Spent${s.reimb ? ' (after paybacks)' : ''} <span class="num" style="color:var(--ink)">${money(s.net, t)}</span></span><button class="link" data-act="go" data-v="summary">Summary<i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
   <button class="box" data-act="go" data-v="debts" style="display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:10px;min-height:48px"><span class="sub">Owed to me <b class="num" style="font-weight:500;color:var(--rose)">${money(D.owedTot, t)}</b> · I owe <b class="num" style="font-weight:500;color:var(--ink)">${money(D.ioweTot, t)}</b></span><i class="ti ti-chevron-right" style="color:var(--mut)" aria-hidden="true"></i></button>
   ${s.recv ? `<div class="line" style="padding-top:0"><span>Received <span class="num" style="color:var(--rose)">${money(s.recv, t, {sign:true})}</span></span></div>` : ''}
-  <div class="seg"><button data-act="list" data-v="latest" class="${st.list === 'latest' ? 'on' : ''}">Latest</button><button data-act="list" data-v="day" class="${st.list === 'day' ? 'on' : ''}">By day</button></div>
+  ${s.ents.some(e => e.type === 'expense') ? `<div class="line" style="padding-top:12px"><span>${st.sel ? 'Tick the ones to split' : ''}</span><button class="link" data-act="selMode">${st.sel ? 'Cancel' : '<i class="ti ti-users" aria-hidden="true"></i>&nbsp;Split several'}</button></div>` : ''}
+  <div class="seg" style="margin-top:4px"><button data-act="list" data-v="latest" class="${st.list === 'latest' ? 'on' : ''}">Latest</button><button data-act="list" data-v="day" class="${st.list === 'day' ? 'on' : ''}">By day</button></div>
   <div>${list}</div>
-  </div><button class="fab" data-act="new" aria-label="Add record"><i class="ti ti-plus" aria-hidden="true"></i></button>`;
+  </div>${st.sel ? selBar(t) : `<button class="fab" data-act="new" aria-label="Add record"><i class="ti ti-plus" aria-hidden="true"></i></button>`}`;
 }
 
 function tripsView() {
@@ -623,6 +637,50 @@ function saveTrip() {
   st.tripId = f.id; saveDev(); st.editTrip = null; go('home');
 }
 
+/* ----- split several records ----- */
+const selected = () => db.entries.filter(e => st.sel && st.sel.has(e.id));
+function selBar(t) {
+  const es = selected(); const tot = es.reduce((n, e) => n + +e.amount, 0);
+  return `<div class="totbar"><div><div class="l">${es.length} ticked</div><div class="num" style="font-size:19px;font-weight:500">${money(r2(tot), t)}</div></div><button data-act="selNext" style="background:#fff;color:var(--rose-d);border-radius:12px;padding:10px 18px;font-weight:500;min-height:44px">Split with…</button></div>`;
+}
+function shareCalc() {
+  const S = st.share, typed = (S.name || '').replace(/\s*\+\s*/g, ' ').trim(), ppl = typed && !S.ppl.includes(typed) ? [...S.ppl, typed] : S.ppl;
+  const per = {}; let mine = 0, tot = 0;
+  for (const e of selected()) { const n = ppl.length; tot += +e.amount; if (!n) { mine += +e.amount; continue; }
+    const o = owedTotal(+e.amount, n, S.mode); mine += e.amount - o;
+    for (const [nm, x] of sharesOf({type:'expense', person:ppl.join(SEP), owed_amount:o})) per[nm] = r2((per[nm] || 0) + x); }
+  return {ppl, per, mine:r2(mine), tot:r2(tot)};
+}
+function shareSum() {
+  const t = trip(), c = shareCalc(), m = x => money(x, t, {force:true});
+  if (!c.ppl.length) return '<div class="lb">Pick at least one person</div>';
+  return c.ppl.map(n => `<div class="line" style="padding-top:6px"><span>${esc(n)} owes you</span><b class="num" style="font-weight:500;color:var(--rose)">${m(c.per[n] || 0)}</b></div>`).join('') + `<div class="line" style="padding-top:6px"><span>Your part</span><b class="num" style="font-weight:500;color:var(--ink)">${m(c.mine)}</b></div>`;
+}
+function shareView() {
+  const t = trip(), es = selected(); if (!es.length || !st.share) { st.view = 'home'; return homeView(); }
+  const S = st.share, pp = people(); for (const n of S.ppl) if (!pp.includes(n)) pp.unshift(n);
+  const had = es.filter(isShared).length;
+  return `<div class="wrap">
+  <div class="top"><button class="ib" data-act="go" data-v="home" aria-label="Back" style="margin-left:-12px"><i class="ti ti-arrow-left" aria-hidden="true"></i></button><span style="font-size:15px">Split ${es.length} ${es.length === 1 ? 'record' : 'records'}</span><span style="width:32px"></span></div>
+  <div class="big num" style="text-align:center;margin:8px 0 4px">${money(shareCalc().tot, t, {force:true})}</div>
+  <div class="fl">Who (pick one or more)</div><div class="chips">${pp.map(n => `<button class="chip${S.ppl.includes(n) ? ' on' : ''}" data-act="shPpl" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+  <div class="fld"><input id="shName" value="${esc(S.name || '')}" placeholder="${pp.length ? 'Someone else' : 'Name'}"></div>
+  <div class="fl">How</div>
+  <button class="opt${S.mode === 'half' ? ' on' : ''}" data-act="shMode" data-v="half"><div>Share equally with me</div><div class="lb">You pay your part, they pay you back theirs</div></button>
+  <button class="opt${S.mode === 'all' ? ' on' : ''}" data-act="shMode" data-v="all"><div>They owe all of it</div><div class="lb">You only paid first, none of it is yours</div></button>
+  <div class="box" style="margin-top:14px" id="shSum">${shareSum()}</div>
+  <div class="fl">Records</div>${es.sort(byTime).map(e => `<div class="row" style="cursor:default;padding:9px 2px"><div class="rt"><div class="t">${esc(e.title || catOf(e.category).n)}</div>${isShared(e) ? `<div class="s">Now: ${esc(names(e).join(', '))} · ${money(+e.owed_amount, t, {force:true})}</div>` : ''}</div><span class="num">${money(+e.amount, t, {force:true})}</span></div>`).join('')}
+  ${had ? `<div class="lb" style="margin-top:8px">${had} already split. Saving replaces ${had === 1 ? 'it' : 'them'}.</div>` : ''}
+  <div class="spacer"></div><button class="btn" data-act="shSave">Save</button>${had ? '<button class="btn ghost" data-act="shClear">Remove the split</button>' : ''}
+  </div>`;
+}
+function applyShare(clear) {
+  const c = shareCalc(); if (!clear && !c.ppl.length) return toast('Pick who to split with');
+  const es = selected();
+  for (const e of es) put('entries', {...e, person:clear ? null : c.ppl.join(SEP), owed_amount:clear ? null : owedTotal(+e.amount, c.ppl.length, st.share.mode)});
+  st.sel = null; st.share = null; go('home'); toast(clear ? 'Split removed' : `Split ${es.length} ${es.length === 1 ? 'record' : 'records'}`);
+}
+
 /* ----- one wallet ----- */
 function walletView() {
   const t = trip(); if (!t) return tripsView();
@@ -673,7 +731,7 @@ function debtsView() {
     body = open.map(n => { const o = D.owed[n]; const k = 'o:' + n;
       return `<div class="wcard" style="padding:12px 14px">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="display:flex;align-items:center;gap:10px">${av(n)}<span style="font-weight:500">${esc(n)}</span></span><span class="num" style="font-weight:500;color:var(--rose)">${F2(o.left)}</span></div>
-        ${o.items.sort(byTime).map(e => `<button class="row" style="padding:8px 0;font-size:13px" data-act="edit" data-id="${esc(e.id)}"><div class="rt"><div class="t">${esc(e.title || catOf(e.category).n)}</div><div class="s">${when(e)}</div></div><span class="num">${F2(+e.owed_amount)}</span></button>`).join('')}
+        ${o.items.sort((x, y) => byTime(x.e, y.e)).map(({e, a}) => `<button class="row" style="padding:8px 0;font-size:13px" data-act="edit" data-id="${esc(e.id)}"><div class="rt"><div class="t">${esc(e.title || catOf(e.category).n)}</div><div class="s">${when(e)}</div></div><span class="num">${F2(a)}</span></button>`).join('')}
         ${o.paid.sort(byTime).map(e => `<button class="row" style="padding:8px 0;font-size:13px;color:var(--mut)" data-act="edit" data-id="${esc(e.id)}"><div class="rt"><div class="t">Paid back</div><div class="s">${when(e)}</div></div><span class="num">−${F2(+e.amount)}</span></button>`).join('')}
         ${st.payOpen === k ? payPanel(k, o.left, t) : `<button class="btn" data-act="payOpen" data-k="${esc(k)}" style="padding:10px;min-height:44px;margin-top:8px">Paid back</button>`}
       </div>`; }).join('');
@@ -703,7 +761,7 @@ function payGo(key) {
   const t = trip(); const a = pnum($('#payAmt') && $('#payAmt').value); if (!a || a <= 0) return toast('Enter an amount');
   if (!st.payWallet) return toast('Pick a wallet');
   if (key.startsWith('o:')) {
-    const name = key.slice(2); const o = debtStats(t).owed[name]; const last = o && o.items.slice().sort(byTime)[0];
+    const name = key.slice(2); const o = debtStats(t).owed[name]; const last = o && o.items.map(x => x.e).sort(byTime)[0];
     put('entries', {id:uid(), trip_id:t.id, type:'income', amount:r2(a), wallet_id:st.payWallet, to_wallet_id:null, category:(last && last.category) || 'other', title:`${name} paid back`, note:null, icon:null, occurred_at:nowISO(), reimburse:true, rm_paid:null, fee:null, photos:[], person:name, owed_amount:null, link_id:null});
   } else {
     const d = db.entries.find(e => e.id === key.slice(2)); if (!d) return;
@@ -872,10 +930,10 @@ function openEntry(id, kind) {
   const ws = walletsOf(t.id);
   if (!ws.length) return toast('Add a wallet to this trip first');
   if (id) { const e = db.entries.find(x => x.id === id); if (!e) return;
-    F = {...e, heldOn:heldAmt(e) > 0, heldS:heldAmt(e) > 0 ? String(heldAmt(e)) : '', splitOn:isSplit(e), split2:isSplit(e) ? e.to_wallet_id : null, splitS:isSplit(e) ? String(r2(e.amount - e.fee)) : '', splitTouched:isSplit(e), oweOn:!!(e.type === 'expense' && e.person && +e.owed_amount > 0), owedMode:(+e.owed_amount && Math.abs(+e.owed_amount - +e.amount) < 0.005) ? 'all' : (+e.owed_amount && Math.abs(+e.owed_amount * 2 - +e.amount) < 0.01) ? 'half' : 'custom', owedS:e.owed_amount != null ? String(e.owed_amount) : '', photos:[...(e.photos || [])], amountS:fmtN(e.amount, curOf(trip()).d).replace(/,/g, ''), rmS:e.rm_paid != null ? String(e.rm_paid) : '', feeS:e.type === 'topup' && e.fee != null ? String(e.fee) : '', when:toLocalInput(e.occurred_at), isNew:false, delArm:false, pick:false};
+    F = {...e, heldOn:heldAmt(e) > 0, heldS:heldAmt(e) > 0 ? String(heldAmt(e)) : '', splitOn:isSplit(e), split2:isSplit(e) ? e.to_wallet_id : null, splitS:isSplit(e) ? String(r2(e.amount - e.fee)) : '', splitTouched:isSplit(e), oweOn:isShared(e), ppl:isShared(e) ? names(e) : [], newName:'', owedMode:!isShared(e) ? 'half' : Math.abs(e.owed_amount - e.amount) < 0.005 ? 'all' : Math.abs(e.owed_amount - owedTotal(+e.amount, names(e).length, 'half')) < 0.011 ? 'half' : 'custom', owedS:e.owed_amount != null ? String(e.owed_amount) : '', photos:[...(e.photos || [])], amountS:fmtN(e.amount, curOf(trip()).d).replace(/,/g, ''), rmS:e.rm_paid != null ? String(e.rm_paid) : '', feeS:e.type === 'topup' && e.fee != null ? String(e.fee) : '', when:toLocalInput(e.occurred_at), isNew:false, delArm:false, pick:false};
   } else {
     const lw = st.lastWallet[t.id]; const w = ws.find(x => x.id === lw) || ws[ws.length - 1];
-    F = {id:uid(), trip_id:t.id, type:kind || 'expense', heldOn:false, heldS:'', splitOn:false, split2:null, splitS:'', splitTouched:false, person:null, owed_amount:null, link_id:null, oweOn:false, owedMode:'half', owedS:'', amountS:'', wallet_id:w.id, to_wallet_id:(ws.find(x => x.id !== w.id) || {}).id || null, category:'food', title:'', note:'', icon:null, reimburse:false, rmS:'', feeS:'', photos:[], when:toLocalInput(nowISO()), isNew:true, delArm:false, pick:false};
+    F = {id:uid(), trip_id:t.id, type:kind || 'expense', heldOn:false, heldS:'', splitOn:false, split2:null, splitS:'', splitTouched:false, person:null, owed_amount:null, link_id:null, oweOn:false, ppl:[], newName:'', owedMode:'half', owedS:'', amountS:'', wallet_id:w.id, to_wallet_id:(ws.find(x => x.id !== w.id) || {}).id || null, category:'food', title:'', note:'', icon:null, reimburse:false, rmS:'', feeS:'', photos:[], when:toLocalInput(nowISO()), isNew:true, delArm:false, pick:false};
   }
   F._origPhotos = [...F.photos];
   lockPage(); renderSheet(); const sh = $('#sheet'); sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false'); sh.scrollTop = 0;
@@ -902,6 +960,14 @@ function heldText() {
   if (h > a + 0.004) return 'More than the total';
   return `${wName(F.wallet_id)} −${money(r2(a - h), t, {force:true})} · ${wName(F.to_wallet_id)} +${money(a, t, {force:true})}`;
 }
+const oweOnNow = () => F.type === 'expense' && F.oweOn && !F.link_id;
+function takeName() { const n = (F.newName || '').replace(/\s*\+\s*/g, ' ').trim(); F.newName = ''; if (n && !F.ppl.includes(n)) F.ppl.push(n); }
+function oweLabels() {
+  const t = trip(), a = pnum(F.amountS) || 0, extra = (F.newName || '').trim() && !F.ppl.includes(F.newName.trim()) ? 1 : 0, n = Math.max(1, F.ppl.length + extra), m = x => money(x, t, {force:true});
+  const tot = F.owedMode === 'custom' ? (pnum(F.owedS) || 0) : owedTotal(a, n, F.owedMode);
+  return {all:'All ' + m(a), half:evenLabel(n) + (n > 1 ? '' : ' ' + m(r2(a / 2))), sum:`${n > 1 ? `Each owes ${m(r2(tot / n))} · ` : `Owes ${m(tot)} · `}your part ${m(Math.max(0, r2(a - tot)))}`};
+}
+function refreshOwe() { const L = oweLabels(); for (const [id, k] of [['oweAll', 'all'], ['oweHalf', 'half'], ['oweSum', 'sum']]) { const e = $('#' + id); if (e) e.textContent = L[k]; } }
 function hintText() {
   const t = trip(); if (!F || !t) return '';
   const a = pnum(F.amountS);
@@ -929,17 +995,21 @@ function renderSheet() {
   ${F.splitOn ? `<div style="background:var(--rose-l);border-radius:14px;padding:12px"><label style="display:block"><span class="lb" style="color:var(--rose-t)">From ${esc(wName(F.wallet_id))}</span><span class="fld" style="display:flex;align-items:baseline;gap:4px"><span class="sub">${esc(c.s)}</span><input id="fSplit" inputmode="decimal" value="${esc(F.splitS)}" placeholder="0"></span></label>
   <div class="lb" style="color:var(--rose-t);margin:12px 0 6px">The rest from</div><div class="chips">${wchips('split2', F.split2, F.wallet_id)}</div>
   <div class="num" id="fSplitRest" style="margin-top:10px;font-size:14px;font-weight:500;color:var(--rose-t);white-space:normal">${esc(splitRest())}</div></div>` : ''}` : '';
-  const pp = people(); if (F.person && !pp.includes(F.person)) pp.unshift(F.person);
+  if (oweOnNow()) takeName();
+  const pp = people(); for (const n of F.ppl) if (!pp.includes(n)) pp.unshift(n);
+  if (F.person && F.type !== 'expense' && !pp.includes(F.person)) pp.unshift(F.person);
   const personChips = `<div class="chips">${pp.map(n => `<button class="chip${F.person === n ? ' on' : ''}" data-act="fPerson" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><div class="fld"><input id="fPerson" placeholder="${pp.length ? 'Someone else' : 'Name'}" value=""></div>`;
   const heldBox = tp === 'transfer' ? `<button class="sw" data-act="heldTog"><span>Includes someone else's money<span class="lb" style="display:block">Added to "I owe" until you give it back</span></span><span class="tg${F.heldOn ? ' on' : ''}"></span></button>
   ${F.heldOn ? `<div style="background:var(--rose-l);border-radius:14px;padding:12px"><div class="lb" style="color:var(--rose-t)">Whose</div><div style="margin-top:6px">${personChips}</div>
   <label style="display:block;margin-top:10px"><span class="lb" style="color:var(--rose-t)">How much is theirs</span><span class="fld" style="display:flex;align-items:baseline;gap:4px"><span class="sub">${esc(c.s)}</span><input id="fHeld" inputmode="decimal" value="${esc(F.heldS)}" placeholder="0"></span></label>
   <div class="num" id="fHeldText" style="margin-top:10px;font-size:14px;font-weight:500;color:var(--rose-t);white-space:normal">${esc(heldText())}</div></div>` : ''}` : '';
   const aNow = pnum(F.amountS) || 0;
-  const oweBox = (tp === 'expense' && !F.link_id) ? `<button class="sw" data-act="oweTog"><span>Paid for someone<span class="lb" style="display:block">They'll pay you back</span></span><span class="tg${F.oweOn ? ' on' : ''}"></span></button>
-  ${F.oweOn ? `<div style="background:var(--rose-l);border-radius:14px;padding:12px"><div class="lb" style="color:var(--rose-t)">Who</div><div style="margin-top:6px">${personChips}</div>
-  <div class="lb" style="color:var(--rose-t);margin-top:10px">How much they owe</div><div class="chips" style="margin-top:6px">${[['all', 'All ' + money(aNow, t, {force:true})], ['half', 'Half ' + money(r2(aNow / 2), t, {force:true})], ['custom', 'Other']].map(([k, n]) => `<button class="chip${F.owedMode === k ? ' on' : ''}" data-act="owedMode" data-v="${k}">${n}</button>`).join('')}</div>
-  ${F.owedMode === 'custom' ? `<div class="fld"><input id="fOwed" inputmode="decimal" value="${esc(F.owedS)}" placeholder="Amount they owe"></div>` : ''}</div>` : ''}` : '';
+  const OL = oweOnNow() ? oweLabels() : {};
+  const oweBox = (tp === 'expense' && !F.link_id) ? `<button class="sw" data-act="oweTog"><span>Split with someone<span class="lb" style="display:block">You paid first, they pay you back</span></span><span class="tg${F.oweOn ? ' on' : ''}"></span></button>
+  ${F.oweOn ? `<div style="background:var(--rose-l);border-radius:14px;padding:12px"><div class="lb" style="color:var(--rose-t)">Who (pick one or more)</div><div class="chips" style="margin-top:6px">${pp.map(n => `<button class="chip${F.ppl.includes(n) ? ' on' : ''}" data-act="fPpl" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><div class="fld"><input id="fPerson" placeholder="${pp.length ? 'Someone else' : 'Name'}" value=""></div>
+  <div class="lb" style="color:var(--rose-t);margin-top:10px">How much they owe</div><div class="chips" style="margin-top:6px">${[['all', OL.all, 'oweAll'], ['half', OL.half, 'oweHalf'], ['custom', 'Other', '']].map(([k, n, id]) => `<button class="chip${F.owedMode === k ? ' on' : ''}" data-act="owedMode" data-v="${k}"${id ? ` id="${id}"` : ''}>${n}</button>`).join('')}</div>
+  ${F.owedMode === 'custom' ? `<div class="fld"><input id="fOwed" inputmode="decimal" value="${esc(F.owedS)}" placeholder="Total they owe"></div>` : ''}
+  <div class="num" id="oweSum" style="margin-top:10px;font-size:14px;font-weight:500;color:var(--rose-t);white-space:normal">${esc(OL.sum)}</div></div>` : ''}` : '';
   $('#sheet').innerHTML = `<div class="wrap" style="padding-bottom:calc(30px + env(safe-area-inset-bottom))">
   <div class="top"><button class="ib" data-act="close" aria-label="Close" style="margin-left:-12px"><i class="ti ti-x" aria-hidden="true"></i></button><span style="font-size:15px;color:var(--sub)">${F.isNew ? 'New' : 'Edit'}</span>
   <button class="ib" data-act="pickIcon" aria-label="Change icon" style="margin-right:-8px">${tp === 'topup' || tp === 'transfer' ? '' : (cur.letter ? `<span class="ic letter">${esc(cur.letter)}</span>` : `<span class="ic"><i class="ti ${esc(cur.i)}" aria-hidden="true"></i></span>`)}</button></div>
@@ -990,7 +1060,7 @@ function readSheet() {
   if (v('fOwed') !== undefined) F.owedS = v('fOwed');
   if (v('fHeld') !== undefined) F.heldS = v('fHeld');
   if (v('fSplit') !== undefined && F.splitTouched) F.splitS = v('fSplit');
-  const np = v('fPerson'); if (np !== undefined && np.trim()) F.person = np.trim();
+  const np = v('fPerson'); if (np !== undefined) { if (oweOnNow()) F.newName = np; else if (np.trim()) F.person = np.trim(); }
 }
 function saveEntry() {
   readSheet(); const t = trip();
@@ -1014,10 +1084,10 @@ function saveEntry() {
   }
   else if (F.type === 'expense' && F.link_id) person = F.person || null;
   else if (F.type === 'expense' && F.oweOn) {
-    if (!F.person) return toast('Who is it for?');
-    owed = F.owedMode === 'all' ? r2(a) : F.owedMode === 'half' ? r2(a / 2) : pnum(F.owedS);
+    takeName(); if (!F.ppl.length) return toast('Pick who to split with');
+    owed = F.owedMode === 'custom' ? pnum(F.owedS) : owedTotal(a, F.ppl.length, F.owedMode);
     if (!owed || owed <= 0 || owed > a + 0.004) return toast('Check how much they owe');
-    person = F.person;
+    person = F.ppl.join(SEP);
   } else if (F.type === 'income' && F.reimburse) person = F.person || null;
   const row = {id:F.id, trip_id:t.id, type:F.type, amount:r2(a), wallet_id:payW, to_wallet_id:F.type === 'transfer' ? F.to_wallet_id : payW2,
     category:(F.type === 'expense' || F.type === 'income' || F.type === 'debt') ? F.category : null, title:(F.title || '').trim() || null, note:(F.note || '').trim() || null,
@@ -1069,7 +1139,7 @@ document.addEventListener('click', async ev => {
   if (a !== 'menu' && a !== 'pickTrip' && st.menu && !b.closest('.menu')) { st.menu = false; }
   switch (a) {
     case 'menu': st.menu = !st.menu; render(); break;
-    case 'pickTrip': st.tripId = d.id; st.menu = false; saveDev(); go('home'); break;
+    case 'pickTrip': st.sel = null; st.tripId = d.id; st.menu = false; saveDev(); go('home'); break;
     case 'go': if (d.v === 'search') { st.q = ''; st.qcat = ''; } go(d.v); if (d.v === 'search') setTimeout(() => $('#q') && $('#q').focus(), 50); break;
     case 'eye': st.hide = !st.hide; saveDev(); render(); break;
     case 'list': st.list = d.v; saveDev(); render(); break;
@@ -1082,6 +1152,13 @@ document.addEventListener('click', async ev => {
     case 'reimb': readSheet(); F.reimburse = !F.reimburse; renderSheet(); break;
     case 'openWallet': st.walletId = d.id; st.wcat = ''; go('wallet'); break;
     case 'wcat': st.wcat = d.v; render(); break;
+    case 'selMode': st.sel = st.sel ? null : new Set(); render(); break;
+    case 'selRow': st.sel.has(d.id) ? st.sel.delete(d.id) : st.sel.add(d.id); render(); break;
+    case 'selNext': if (!selected().length) { toast('Tick at least one record'); break; } st.share = {ppl:[], mode:'half', name:''}; go('share'); break;
+    case 'shPpl': st.share.ppl = st.share.ppl.includes(d.v) ? st.share.ppl.filter(n => n !== d.v) : [...st.share.ppl, d.v]; render(); break;
+    case 'shMode': st.share.mode = d.v; render(); break;
+    case 'shSave': applyShare(false); break;
+    case 'shClear': applyShare(true); break;
     case 'splitTog': { readSheet(); F.splitOn = !F.splitOn; F.splitTouched = false;
       if (F.splitOn) { const ws = walletsOf(F.trip_id), w = ws.find(x => x.id === F.wallet_id);
         if (w && w.kind === 'spend') { const m = ws.find(x => x.kind !== 'spend' && /wise/i.test(x.name)) || ws.find(x => x.kind !== 'spend'); if (m) { F.split2 = w.id; F.wallet_id = m.id; } } }
@@ -1089,6 +1166,7 @@ document.addEventListener('click', async ev => {
     case 'heldTog': readSheet(); F.heldOn = !F.heldOn; renderSheet(); break;
     case 'oweTog': readSheet(); F.oweOn = !F.oweOn; renderSheet(); break;
     case 'owedMode': readSheet(); F.owedMode = d.v; renderSheet(); break;
+    case 'fPpl': readSheet(); F.ppl = F.ppl.includes(d.v) ? F.ppl.filter(n => n !== d.v) : [...F.ppl, d.v]; renderSheet(); break;
     case 'fPerson': readSheet(); F.person = F.person === d.v ? null : d.v; if ($('#fPerson')) $('#fPerson').value = ''; renderSheet(); break;
     case 'newDebt': openEntry(null, 'debt'); break;
     case 'dTab': st.debtTab = d.v; st.payOpen = null; render(); break;
@@ -1133,8 +1211,10 @@ document.addEventListener('click', async ev => {
 document.addEventListener('input', ev => {
   const id = ev.target.id;
   if (id === 'q') { st.q = ev.target.value; renderResults(); return; }
+  if (id === 'shName' && st.share) { st.share.name = ev.target.value; const e = $('#shSum'); if (e) e.innerHTML = shareSum(); return; }
   if (id === 'imp') { st.impText = ev.target.value; const i = $('#impInfo'); if (i) i.textContent = impInfo(); return; }
   if (F && F.heldOn && (id === 'fHeld' || id === 'fAmt')) { readSheet(); const h = $('#fHeldText'); if (h) h.textContent = heldText(); if (id === 'fHeld') return; }
+  if (F && oweOnNow() && ['fAmt', 'fPerson', 'fOwed'].includes(id)) { readSheet(); refreshOwe(); if (id !== 'fAmt') return; }
   if (F && id === 'fSplit') { F.splitTouched = true; readSheet(); refreshSplit(); return; }
   if (F && F.splitOn && id === 'fAmt') { readSheet(); refreshSplit(); }
   if (F && (id === 'fAmt' || id === 'fRM' || id === 'fFee')) { readSheet(); const h = $('#fHint'); if (h) h.textContent = hintText(); if (id === 'fAmt') fitAmt(ev.target); }
@@ -1143,7 +1223,6 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', async ev => {
   const el = ev.target;
   if (el.id === 'tCur') { readTripForm(); render(); return; }
-  if (el.id === 'fAmt' && F && F.oweOn) { readSheet(); renderSheet(); return; }
   if (el.dataset && el.dataset.w === 'rate') { readTripForm(); render(); return; }
   if (el.id === 'fPhoto' && F) {
     readSheet(); const files = [...el.files]; el.value = ''; if (!files.length) return;
