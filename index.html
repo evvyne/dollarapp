@@ -392,6 +392,8 @@ function tripStats(t) {
   return {ents, ws, wst, bal:r2(bal), spent:r2(spent), reimb:r2(reimb), net:r2(spent - reimb), recv:r2(recv), fundIn:r2(fundIn), rmSpent:r2(rmSpent), noRate};
 }
 const SEP = ' + ';
+const withNames = (list, txt) => [...new Set([...list, ...String(txt || '').split(/[,，、\/+]/).map(x => x.trim()).filter(Boolean)])]; // "Ling / Winnie" = two people
+const addBtn = act => `<button class="chip on" data-act="${act}" style="flex:none"><i class="ti ti-plus" aria-hidden="true"></i>Add</button>`;
 const names = e => e.type === 'expense' && !e.link_id ? String(e.person || '').split(SEP).filter(Boolean) : e.person ? [e.person] : [];
 const isShared = e => e.type === 'expense' && !e.link_id && !!e.person && Number(e.owed_amount) > 0;
 function sharesOf(e) { // [[name, amount]], cents always add up to owed_amount
@@ -644,7 +646,7 @@ function selBar(t) {
   return `<div class="totbar"><div><div class="l">${es.length} ticked</div><div class="num" style="font-size:19px;font-weight:500">${money(r2(tot), t)}</div></div><button data-act="selNext" style="background:#fff;color:var(--rose-d);border-radius:12px;padding:10px 18px;font-weight:500;min-height:44px">Split with…</button></div>`;
 }
 function shareCalc() {
-  const S = st.share, typed = (S.name || '').replace(/\s*\+\s*/g, ' ').trim(), ppl = typed && !S.ppl.includes(typed) ? [...S.ppl, typed] : S.ppl;
+  const S = st.share, ppl = withNames(S.ppl, S.name);
   const per = {}; let mine = 0, tot = 0;
   for (const e of selected()) { const n = ppl.length; tot += +e.amount; if (!n) { mine += +e.amount; continue; }
     const o = owedTotal(+e.amount, n, S.mode); mine += e.amount - o;
@@ -664,7 +666,7 @@ function shareView() {
   <div class="top"><button class="ib" data-act="go" data-v="home" aria-label="Back" style="margin-left:-12px"><i class="ti ti-arrow-left" aria-hidden="true"></i></button><span style="font-size:15px">Split ${es.length} ${es.length === 1 ? 'record' : 'records'}</span><span style="width:32px"></span></div>
   <div class="big num" style="text-align:center;margin:8px 0 4px">${money(shareCalc().tot, t, {force:true})}</div>
   <div class="fl">Who (pick one or more)</div><div class="chips">${pp.map(n => `<button class="chip${S.ppl.includes(n) ? ' on' : ''}" data-act="shPpl" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>
-  <div class="fld"><input id="shName" value="${esc(S.name || '')}" placeholder="${pp.length ? 'Someone else' : 'Name'}"></div>
+  <div class="fld" style="display:flex;align-items:center;gap:8px"><input id="shName" value="${esc(S.name || '')}" placeholder="${pp.length ? 'Add someone else' : 'Name'}" enterkeyhint="done">${addBtn('shAdd')}</div>
   <div class="fl">How</div>
   <button class="opt${S.mode === 'half' ? ' on' : ''}" data-act="shMode" data-v="half"><div>Share equally with me</div><div class="lb">You pay your part, they pay you back theirs</div></button>
   <button class="opt${S.mode === 'all' ? ' on' : ''}" data-act="shMode" data-v="all"><div>They owe all of it</div><div class="lb">You only paid first, none of it is yours</div></button>
@@ -674,6 +676,16 @@ function shareView() {
   <div class="spacer"></div><button class="btn" data-act="shSave">Save</button>${had ? '<button class="btn ghost" data-act="shClear">Remove the split</button>' : ''}
   </div>`;
 }
+function addPerson(inShare) {
+  const id = inShare ? '#shName' : '#fPerson';
+  if (!$(id).value.trim()) { toast('Type a name first'); $(id).focus(); return; }
+  if (inShare) { st.share.ppl = withNames(st.share.ppl, $(id).value); st.share.name = ''; render(); } else { readSheet(); renderSheet(); }
+  if ($(id)) $(id).focus({preventScroll:true});
+}
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229) return;
+  const id = ev.target.id; if (id === 'shName' || (id === 'fPerson' && F && oweOnNow())) { ev.preventDefault(); if (ev.target.value.trim()) addPerson(id === 'shName'); else ev.target.blur(); }
+});
 function applyShare(clear) {
   const c = shareCalc(); if (!clear && !c.ppl.length) return toast('Pick who to split with');
   const es = selected();
@@ -961,9 +973,9 @@ function heldText() {
   return `${wName(F.wallet_id)} −${money(r2(a - h), t, {force:true})} · ${wName(F.to_wallet_id)} +${money(a, t, {force:true})}`;
 }
 const oweOnNow = () => F.type === 'expense' && F.oweOn && !F.link_id;
-function takeName() { const n = (F.newName || '').replace(/\s*\+\s*/g, ' ').trim(); F.newName = ''; if (n && !F.ppl.includes(n)) F.ppl.push(n); }
+function takeName() { F.ppl = withNames(F.ppl, F.newName); F.newName = ''; }
 function oweLabels() {
-  const t = trip(), a = pnum(F.amountS) || 0, extra = (F.newName || '').trim() && !F.ppl.includes(F.newName.trim()) ? 1 : 0, n = Math.max(1, F.ppl.length + extra), m = x => money(x, t, {force:true});
+  const t = trip(), a = pnum(F.amountS) || 0, n = Math.max(1, withNames(F.ppl, F.newName).length), m = x => money(x, t, {force:true});
   const tot = F.owedMode === 'custom' ? (pnum(F.owedS) || 0) : owedTotal(a, n, F.owedMode);
   return {all:'All ' + m(a), half:evenLabel(n) + (n > 1 ? '' : ' ' + m(r2(a / 2))), sum:`${n > 1 ? `Each owes ${m(r2(tot / n))} · ` : `Owes ${m(tot)} · `}your part ${m(Math.max(0, r2(a - tot)))}`};
 }
@@ -1006,7 +1018,7 @@ function renderSheet() {
   const aNow = pnum(F.amountS) || 0;
   const OL = oweOnNow() ? oweLabels() : {};
   const oweBox = (tp === 'expense' && !F.link_id) ? `<button class="sw" data-act="oweTog"><span>Split with someone<span class="lb" style="display:block">You paid first, they pay you back</span></span><span class="tg${F.oweOn ? ' on' : ''}"></span></button>
-  ${F.oweOn ? `<div style="background:var(--rose-l);border-radius:14px;padding:12px"><div class="lb" style="color:var(--rose-t)">Who (pick one or more)</div><div class="chips" style="margin-top:6px">${pp.map(n => `<button class="chip${F.ppl.includes(n) ? ' on' : ''}" data-act="fPpl" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><div class="fld"><input id="fPerson" placeholder="${pp.length ? 'Someone else' : 'Name'}" value=""></div>
+  ${F.oweOn ? `<div style="background:var(--rose-l);border-radius:14px;padding:12px"><div class="lb" style="color:var(--rose-t)">Who (pick one or more)</div><div class="chips" style="margin-top:6px">${pp.map(n => `<button class="chip${F.ppl.includes(n) ? ' on' : ''}" data-act="fPpl" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><div class="fld" style="display:flex;align-items:center;gap:8px"><input id="fPerson" placeholder="${pp.length ? 'Add someone else' : 'Name'}" enterkeyhint="done" value="">${addBtn('fPplAdd')}</div>
   <div class="lb" style="color:var(--rose-t);margin-top:10px">How much they owe</div><div class="chips" style="margin-top:6px">${[['all', OL.all, 'oweAll'], ['half', OL.half, 'oweHalf'], ['custom', 'Other', '']].map(([k, n, id]) => `<button class="chip${F.owedMode === k ? ' on' : ''}" data-act="owedMode" data-v="${k}"${id ? ` id="${id}"` : ''}>${n}</button>`).join('')}</div>
   ${F.owedMode === 'custom' ? `<div class="fld"><input id="fOwed" inputmode="decimal" value="${esc(F.owedS)}" placeholder="Total they owe"></div>` : ''}
   <div class="num" id="oweSum" style="margin-top:10px;font-size:14px;font-weight:500;color:var(--rose-t);white-space:normal">${esc(OL.sum)}</div></div>` : ''}` : '';
@@ -1156,6 +1168,7 @@ document.addEventListener('click', async ev => {
     case 'selRow': st.sel.has(d.id) ? st.sel.delete(d.id) : st.sel.add(d.id); render(); break;
     case 'selNext': if (!selected().length) { toast('Tick at least one record'); break; } st.share = {ppl:[], mode:'half', name:''}; go('share'); break;
     case 'shPpl': st.share.ppl = st.share.ppl.includes(d.v) ? st.share.ppl.filter(n => n !== d.v) : [...st.share.ppl, d.v]; render(); break;
+    case 'shAdd': case 'fPplAdd': addPerson(a === 'shAdd'); break;
     case 'shMode': st.share.mode = d.v; render(); break;
     case 'shSave': applyShare(false); break;
     case 'shClear': applyShare(true); break;
