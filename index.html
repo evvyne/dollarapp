@@ -468,7 +468,7 @@ function rowHTML(e, t, withDate, wid) {
   else if (e.type === 'topup') { cls = ' mu'; amt = money(e.amount, t, {sign:true}); }
   else { cls = ' mu'; amt = money(e.amount, t); }
   if (wid) { const x = walletEffect(e, wid); cls = x > 0 ? ' in' : ''; amt = money(x, t, {sign:true}); }
-  if (st.sel && st.view === 'home') { const can = e.type === 'expense' && !e.link_id, on = st.sel.has(e.id);
+  if (st.sel && (st.view === 'home' || st.view === 'search')) { const can = e.type === 'expense' && !e.link_id, on = st.sel.has(e.id);
     return `<button class="row" ${can ? `data-act="selRow" data-id="${esc(e.id)}" role="checkbox" aria-checked="${on}"` : 'disabled style="opacity:.35"'}><span class="ck${on ? ' on' : ''}"${can ? '' : ' style="visibility:hidden"'}>${on ? '<i class="ti ti-check" aria-hidden="true"></i>' : ''}</span><div class="rt"><div class="t">${esc(title)}</div><div class="s"${isShared(e) ? ' style="white-space:normal"' : ''}>${bits.join(' · ')}</div></div><div class="amt num${cls}">${amt}</div></button>`; }
   return `<button class="row" data-act="edit" data-id="${esc(e.id)}">${iconHTML(e)}<div class="rt"><div class="t">${esc(title)}${cam}</div><div class="s"${isSplit(e) || held ? ' style="white-space:normal"' : ''}>${bits.join(' · ')}</div></div><div class="amt num${cls}">${amt}</div></button>`;
 }
@@ -489,7 +489,7 @@ function render() {
   if (st.view === 'search') renderResults();
   hydratePhotos(app); syncUI();
 }
-function go(v) { if (v !== 'home' && v !== 'share') st.sel = null; st.view = v; st.menu = false; render(); window.scrollTo(0, 0); }
+function go(v) { if (!['home', 'search', 'share'].includes(v)) st.sel = null; st.view = v; st.menu = false; render(); window.scrollTo(0, 0); }
 
 function loginView() {
   return `<div class="wrap" style="padding-top:calc(70px + env(safe-area-inset-top))">
@@ -663,7 +663,7 @@ function shareView() {
   const S = st.share, pp = people(); for (const n of S.ppl) if (!pp.includes(n)) pp.unshift(n);
   const had = es.filter(isShared).length;
   return `<div class="wrap">
-  <div class="top"><button class="ib" data-act="go" data-v="home" aria-label="Back" style="margin-left:-12px"><i class="ti ti-arrow-left" aria-hidden="true"></i></button><span style="font-size:15px">Split ${es.length} ${es.length === 1 ? 'record' : 'records'}</span><span style="width:32px"></span></div>
+  <div class="top"><button class="ib" data-act="shBack" aria-label="Back" style="margin-left:-12px"><i class="ti ti-arrow-left" aria-hidden="true"></i></button><span style="font-size:15px">Split ${es.length} ${es.length === 1 ? 'record' : 'records'}</span><span style="width:32px"></span></div>
   <div class="big num" style="text-align:center;margin:8px 0 4px">${money(shareCalc().tot, t, {force:true})}</div>
   <div class="fl">Who (pick one or more)</div><div class="chips">${pp.map(n => `<button class="chip${S.ppl.includes(n) ? ' on' : ''}" data-act="shPpl" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>
   <div class="fld" style="display:flex;align-items:center;gap:8px"><input id="shName" value="${esc(S.name || '')}" placeholder="${pp.length ? 'Add someone else' : 'Name'}" enterkeyhint="done">${addBtn('shAdd')}</div>
@@ -690,7 +690,7 @@ function applyShare(clear) {
   const c = shareCalc(); if (!clear && !c.ppl.length) return toast('Pick who to split with');
   const es = selected();
   for (const e of es) put('entries', {...e, person:clear ? null : c.ppl.join(SEP), owed_amount:clear ? null : owedTotal(+e.amount, c.ppl.length, st.share.mode)});
-  st.sel = null; st.share = null; go('home'); toast(clear ? 'Split removed' : `Split ${es.length} ${es.length === 1 ? 'record' : 'records'}`);
+  st.sel = null; st.share = null; go(st.selFrom || 'home'); toast(clear ? 'Split removed' : `Split ${es.length} ${es.length === 1 ? 'record' : 'records'}`);
 }
 
 /* ----- one wallet ----- */
@@ -803,9 +803,14 @@ function renderResults() {
     return [e.title, e.note, catOf(e.category).n, catOf(e.category).z, wName(e.wallet_id), isSplit(e) ? wName(e.to_wallet_id) : '', st.qall && tr ? tr.name : ''].some(s => String(s || '').toLowerCase().includes(q));
   }).sort(byTime);
   const box = $('#results'), bar = $('#totbar'); if (!box) return;
-  if (!q && !st.qcat) { box.innerHTML = `<div class="empty lb">Type a keyword or pick a category</div>`; bar.innerHTML = ''; return; }
-  if (!res.length) { box.innerHTML = `<div class="empty">Nothing found</div>`; bar.innerHTML = ''; return; }
-  box.innerHTML = res.map(e => { const t = db.trips.find(x => x.id === e.trip_id); let h = rowHTML(e, t, true); if (st.qall && t) h = h.replace(/<div class="s"[^>]*>/, m => `${m}${esc(t.name)} · `); return h; }).join('') + '<div style="height:70px"></div>';
+  const tickBar = st.sel ? selBar(trip()) : '';
+  const can = res.filter(e => e.type === 'expense' && !e.link_id && e.trip_id === st.tripId), allOn = st.sel && can.length && can.every(e => st.sel.has(e.id));
+  const head = st.sel ? `<div class="line" style="padding-top:12px">${can.length ? `<button class="link" data-act="selAll" data-ids="${can.map(e => esc(e.id)).join(',')}" data-on="${allOn ? 1 : 0}">${allOn ? 'Untick these' : `Tick all ${can.length}`}</button>` : '<span></span>'}<button class="link" data-act="selMode">Cancel</button></div>`
+    : can.length ? `<div class="line" style="padding-top:12px"><span></span><button class="link" data-act="selMode"><i class="ti ti-users" aria-hidden="true"></i>&nbsp;Split several</button></div>` : '';
+  if (!q && !st.qcat) { box.innerHTML = (st.sel ? head : '') + `<div class="empty lb">Type a keyword or pick a category${st.sel && st.sel.size ? '<br>What you ticked is kept' : ''}</div>`; bar.innerHTML = tickBar; return; }
+  if (!res.length) { box.innerHTML = (st.sel ? head : '') + `<div class="empty">Nothing found</div>`; bar.innerHTML = tickBar; return; }
+  box.innerHTML = head + res.map(e => { const t = db.trips.find(x => x.id === e.trip_id); let h = rowHTML(e, t, true); if (st.qall && t) h = h.replace(/<div class="s"[^>]*>/, m => `${m}${esc(t.name)} · `); return h; }).join('') + '<div style="height:70px"></div>';
+  if (st.sel) { bar.innerHTML = tickBar; return; }
   const byCur = {}; let reimbAny = false;
   for (const e of res) { const t = db.trips.find(x => x.id === e.trip_id); const k = t ? t.currency : '?';
     const o = byCur[k] ||= {t, spent:0, reimb:0, recv:0};
@@ -1164,9 +1169,11 @@ document.addEventListener('click', async ev => {
     case 'reimb': readSheet(); F.reimburse = !F.reimburse; renderSheet(); break;
     case 'openWallet': st.walletId = d.id; st.wcat = ''; go('wallet'); break;
     case 'wcat': st.wcat = d.v; render(); break;
-    case 'selMode': st.sel = st.sel ? null : new Set(); render(); break;
-    case 'selRow': st.sel.has(d.id) ? st.sel.delete(d.id) : st.sel.add(d.id); render(); break;
-    case 'selNext': if (!selected().length) { toast('Tick at least one record'); break; } st.share = {ppl:[], mode:'half', name:''}; go('share'); break;
+    case 'selMode': st.sel = st.sel ? null : new Set(); if (st.sel) st.qall = false; render(); break;
+    case 'selAll': for (const id of d.ids.split(',')) d.on === '1' ? st.sel.delete(id) : st.sel.add(id); renderResults(); break;
+    case 'shBack': go(st.selFrom || 'home'); break;
+    case 'selRow': st.sel.has(d.id) ? st.sel.delete(d.id) : st.sel.add(d.id); if (st.view === 'search') renderResults(); else render(); break;
+    case 'selNext': if (!selected().length) { toast('Tick at least one record'); break; } st.selFrom = st.view; st.share = {ppl:[], mode:'half', name:''}; go('share'); break;
     case 'shPpl': st.share.ppl = st.share.ppl.includes(d.v) ? st.share.ppl.filter(n => n !== d.v) : [...st.share.ppl, d.v]; render(); break;
     case 'shAdd': case 'fPplAdd': addPerson(a === 'shAdd'); break;
     case 'shMode': st.share.mode = d.v; render(); break;
@@ -1195,7 +1202,7 @@ document.addEventListener('click', async ev => {
     case 'fSave': saveEntry(); break;
     case 'fDel': if (!F.delArm) { readSheet(); F.delArm = true; renderSheet(); } else { const id = F.id; (F._origPhotos || []).forEach(removePhotoFile); del('entries', id); closeSheet(); toast('Deleted'); } break;
     case 'qcat': st.qcat = d.v; render(); break;
-    case 'qall': st.qall = d.v === '1'; render(); break;
+    case 'qall': st.qall = d.v === '1'; if (st.qall) st.sel = null; render(); break;
     case 'newTrip': openTripEditor(null); break;
     case 'editTrip': openTripEditor(d.id); break;
     case 'tMode': readTripForm(); st.editTrip.mode = d.v; render(); break;
