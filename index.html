@@ -143,6 +143,7 @@ button.wr{width:100%;text-align:left;min-height:44px}
 const CFG = window.APP_CONFIG || {};
 const REMOTE = !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase);
 const LSK = 'dollar.v1';
+const VERSION = '2026-12-31 01:36';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c==='x'?r:(r&3|8)).toString(16); }));
@@ -936,7 +937,8 @@ function settingsView() {
   <div class="box" style="margin-top:8px"><textarea id="phr" rows="6">${esc(p.phrases.join('\n'))}</textarea></div>
   <button class="chip soft" data-act="phrSave" style="margin-top:8px">Save shortcuts</button>
   ${importHTML()}
-  ${REMOTE ? '<div class="spacer"></div><div class="spacer"></div><button class="btn ghost" data-act="logout">Log out</button>' : ''}
+  <div class="lb" style="text-align:center;margin-top:28px">Version ${VERSION}</div>
+  ${REMOTE ? '<div class="spacer"></div><button class="btn ghost" data-act="logout">Log out</button>' : ''}
   </div>`;
 }
 
@@ -1268,6 +1270,21 @@ document.addEventListener('submit', async ev => {
   } catch (e) { err.textContent = /Invalid login/i.test(e.message) ? 'Wrong email or password' : /confirm/i.test(e.message) ? 'Email not confirmed yet. Check your inbox.' : (e.message || 'Login failed'); }
 });
 window.addEventListener('popstate', () => { if (F) closeSheet(); });
+
+/* ---------- new version check ---------- */
+async function checkVersion() {
+  if (!navigator.onLine || $('#newver')) return;
+  try {
+    const m = (await (await fetch('./index.html', {cache:'no-store'})).text()).match(/const VERSION = '([^']+)'/);
+    if (!m || m[1] <= VERSION || $('#newver')) return;
+    const b = document.createElement('button'); b.id = 'newver'; b.className = 'btn'; b.innerHTML = '<i class="ti ti-refresh" aria-hidden="true"></i>&nbsp; New version · Refresh';
+    b.style.cssText = 'position:fixed;z-index:60;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));width:auto;min-height:44px;padding:10px 18px;border-radius:999px;font-size:14px;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+    b.onclick = () => { if (F) toast('Save or close this record first'); else location.reload(); };
+    document.body.appendChild(b);
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
+setTimeout(checkVersion, 4000);
 
 /* ---------- boot ---------- */
 function boot() { loadCache(); if (!REMOTE) addWiseOther(); ensureTrip(); st.view = db.trips.length ? 'home' : 'trips'; render(); if (REMOTE && user) pull(); }
